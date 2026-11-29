@@ -517,7 +517,7 @@ function wireFx(s,px,excludeId){ const q=x=>s.querySelector(x); const sel=q('#'+
 const LIVE_FROM='2026-10'; // 이 달부터 실제로 쓰기 시작 · 그 전 달에는 루틴 초안을 만들지 않아요
 function routineDrafts(ym){
   if(ym<LIVE_FROM) return [];
-  const out=[]; const mtx=S.months[ym]||[];
+  const out=[]; /* 그 달 내역 + 다른 날짜에 있지만 귀속월이 그 달인 내역 */ const mtx=(S.months[ym]||[]).concat(allTx().filter(t=>t.bm===ym && ymOf(t.date)!==ym));
   for(const r of S.routines){
     if(r.paused) continue; if(r.freq==='year' && +ym.slice(5)!==(+r.month||1)) continue; if(r.start && ym<r.start) continue; if(r.end && ym>r.end) continue; if((r.skips||[]).includes(ym)) continue;
     if(mtx.some(t=>(t.rid===r.id && t.rym===ym) || normName(t.name)===normName(r.name))) continue;
