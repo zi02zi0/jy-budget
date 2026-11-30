@@ -584,7 +584,7 @@ function invInfoRaw(w){
     if(!isX(t)){ if(t.wallet===w.id){ if(t.amt>0) div+=t.amt; if(after(t)) flow+=t.amt; } continue; }
     if(!after(t)) continue; if(t.to===w.id) p+=Math.abs(t.amt); else if(t.wallet===w.id) p-=Math.abs(t.amt); }
   /* div: 이 계좌로 받은 배당·이자 같은 수입 합계 · flow: 기준 시점 뒤 이 계좌의 수입−지출(예수금 자동 계산에 더해요) */
-  const gain=bal-p; return {principal:p, value:bal, gain, pct: p>0? gain/p*100 : null, asOf: w.checked||w.baseDate||'', div, flow};
+  const gain=bal-p; return {principal:p, value:bal, gain, pct: p>0? gain/p*100 : null, asOf: w.checked||w.baseDate||'', div, flow, cash: w.cash!=null? +w.cash||0 : null};
 }
 /* 투자 지갑은 잔액을 다시 맞춰도 원금 기준이 흔들리지 않게, 처음 한 번 원금 기준을 고정해 둬요 */
 function freezeInv(w){ if(isInv(w) && w.invPrincipal==null){ const i=invInfo(w); if(i){ w.invPrincipal=i.principal; w.invFrom=todayStr(); w.invTs=Date.now(); } } return w; }
@@ -745,7 +745,7 @@ function invBlock(){
     <div class="gcard"><div class="lb">투자 전체</div><div class="v num">${won(V)}</div><div class="s"><span>넣은 돈</span><span class="num">${won(P)}</span></div><div class="s"><span>수익</span><span class="num ${gainCls(G)}">${gainTxt(G,P>0?G/P*100:null)}</span></div>${D>0?`<div class="s faint"><span>받은 배당·이자</span><span class="num">${won(D)}</span></div>`:''}</div>
     ${ws.map(({w,i})=>`<button class="gcard" data-invest="${w.id}"><div class="lb">${esc(w.name)}</div><div class="v num">${won(i.value)}</div><div class="s"><span>넣은 돈</span><span class="num">${won(i.principal)}</span></div><div class="s"><span>수익</span><span class="num ${gainCls(i.gain)}">${gainTxt(i.gain,i.pct)}</span></div>
       ${i.div>0?`<div class="s faint"><span>받은 배당·이자</span><span class="num">${won(i.div)}</span></div>`:''}
-      ${i.hs?`<div class="hmini">${i.hs.map(h=>{const g=h.value-h.cost; return `<div class="s"><span>${esc(h.name)}</span><span class="num ${gainCls(g)}">${h.cost>0?`${g>0?'+':g<0?'−':''}${Math.abs(g/h.cost*100).toFixed(1)}%`:''}</span></div>`;}).join('')}${i.cash?`<div class="s faint"><span>예수금</span><span class="num">${won(i.cash)}</span></div>`:''}</div>`:`<div class="s faint"><span>눌러서 종목을 추가해요</span></div>`}
+      ${i.hs?`<div class="hmini">${i.hs.map(h=>{const g=h.value-h.cost; return `<div class="s"><span>${esc(h.name)}</span><span class="num ${gainCls(g)}">${h.cost>0?`${g>0?'+':g<0?'−':''}${Math.abs(g/h.cost*100).toFixed(1)}%`:''}</span></div>`;}).join('')}${i.cash?`<div class="s faint"><span>예수금</span><span class="num">${won(i.cash)}</span></div>`:''}</div>`:`${i.cash!=null?`<div class="s"><span>현금 (예수금)</span><span class="num">${won(i.cash)}</span></div>`:''}<div class="s faint"><span>눌러서 종목을 추가해요</span></div>`}
       <div class="s faint"><span>${i.asOf?`${+i.asOf.slice(5,7)}/${+i.asOf.slice(8)} 평가 기준`:''}</span></div></button>`).join('')}
   </div></section>`;
 }
@@ -993,7 +993,7 @@ function vWallet(){
     return `<button class="gcard ${empty&&!loan?'muted-card':''} ${loan?'debt':od?'od':cc?'cc':''}" data-wal="${w.id}" ${S.writable?`draggable="true" data-ro="wal:${w.id}"`:''}><div class="lb">${S.writable?grip:''}<span aria-hidden="true">${icon}</span><span style="overflow:hidden;text-overflow:ellipsis">${esc(w.name)}</span>${tag}</div>
       <div class="v num">${big}</div>
       ${loan?`<div class="s"><span>남은 대출금</span>${w.principal&&bal!=null?`<span class="num">${Math.max(0,Math.round((1-bal/w.principal)*100))}% 갚음</span>`:''}</div>`:''}
-      ${isInv(w)?(()=>{const i=invInfo(w); return i?`<div class="s"><span>넣은 돈</span><span class="num">${won(i.principal)}</span></div><div class="s"><span>수익</span><span class="num ${gainCls(i.gain)}">${gainTxt(i.gain,i.pct)}</span></div>`:'';})():''}
+      ${isInv(w)?(()=>{const i=invInfo(w); return i?`<div class="s"><span>넣은 돈</span><span class="num">${won(i.principal)}</span></div><div class="s"><span>수익</span><span class="num ${gainCls(i.gain)}">${gainTxt(i.gain,i.pct)}</span></div>${i.cash!=null?`<div class="s"><span>현금 (예수금)</span><span class="num">${won(i.cash)}</span></div>`:''}`:'';})():''}
       ${od&&bal!=null?`<div class="s"><span>쓸 수 있는 한도</span><span class="num">사용 ${won(Math.abs(bal))} / ${won(Math.abs(w.limit))}</span></div>`:''}
       ${cc?`<div class="s"><span>갚을 돈 (전체)</span><span class="num">${w.payDay?`매달 ${w.payDay}일 결제`:''}</span></div>
         <div class="s"><span>${+ymOf(todayStr()).slice(5)}월 사용</span><span class="num">${won(info.curUse)}</span></div>
@@ -1513,6 +1513,7 @@ function openWallet(id){
    ${prop('▾','종류','w-kind',`<select id="w-kind">${[['normal','통장 · 현금 · 페이'],['card','신용카드'],['od','마이너스통장'],['loan','대출']].map(([v,l])=>`<option value="${v}" ${k0===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    <div class="prop"><label for="w-bal"><span class="pi">#</span><span id="w-balLabel">지금 잔액</span></label><div style="display:flex;align-items:center;gap:6px"><span id="w-sign" class="muted" hidden>-</span><input id="w-bal" class="num" inputmode="numeric" value="${cur!=null&&k0==='normal'&&cur<0?'-':''}${shown}" placeholder="비어 있음"></div></div>
    ${isInv(w)?prop('📈','넣은 돈 (원금)','w-inv',`<input id="w-inv" class="num" inputmode="numeric" value="${(()=>{const i=invInfo(w); return i?Math.round(i.principal).toLocaleString('ko-KR'):'';})()}" placeholder="지금까지 넣은 돈">`):''}
+   ${isInv(w)?prop('💵','현금 (예수금)','w-cash',`<input id="w-cash" class="num" inputmode="numeric" value="${w.cash!=null?(+w.cash).toLocaleString('ko-KR'):''}" placeholder="${w.holdings?.length?`비우면 자동 · 지금 ${won(invInfo(w)?.cash||0)}`:'주식을 사지 않고 남아 있는 돈'}">`):''}
    <div id="w-rowLim">${prop('#','한도','w-lim',`<input id="w-lim" class="num" inputmode="numeric" value="${w.limit!=null?Math.abs(w.limit).toLocaleString('ko-KR'):''}" placeholder="마이너스통장 한도">`)}</div>
    <div id="w-rowPri">${prop('#','처음 빌린 돈','w-pri',`<input id="w-pri" class="num" inputmode="numeric" value="${w.principal?w.principal.toLocaleString('ko-KR'):''}" placeholder="선택 · 갚은 비율 표시용">`)}</div>
    <div id="w-rowCard">
@@ -1531,7 +1532,7 @@ function openWallet(id){
         od:'사용한 금액과 한도를 그대로 적어요. 화면에는 남은 한도가 크게 보여요. 마통에서 쓰면 사용액이 늘고, 마통으로 이체하면 줄어요.',
         loan:'남은 대출금을 그대로 적어요. 원금을 갚을 때 이 지갑으로 이체하면 그만큼 줄어요. 이자는 지출로 적으세요.'}[k]+' <span class="faint">잔액을 고치면 그 시점부터 다시 계산해요.</span>'; };
     q('#w-kind').addEventListener('change',sync); q('#w-rev').addEventListener('change',sync); sync();
-    ['w-bal','w-lim','w-pri'].forEach(i=>q('#'+i).addEventListener('blur',e=>{const n=num(e.target.value); e.target.value=n?(n<0&&i==='w-bal'&&val(s,'w-kind')==='normal'?'-':'')+Math.abs(n).toLocaleString('ko-KR'):'';}));
+    ['w-bal','w-lim','w-pri','w-cash'].filter(i=>q('#'+i)).forEach(i=>q('#'+i).addEventListener('blur',e=>{const n=num(e.target.value); e.target.value=n?(n<0&&i==='w-bal'&&val(s,'w-kind')==='normal'?'-':'')+Math.abs(n).toLocaleString('ko-KR'):'';}));
     confirmDelete(s,b=>{ if(allTx().some(t=>t.wallet===id||t.to===id)){ b.textContent='기록이 있어 삭제할 수 없어요 · 위의 만기·해지를 체크하면 숨겨져요'; return; } S.wallets=S.wallets.filter(x=>x.id!==id); close(); render(); saveMeta('wallets',{items:S.wallets}).catch(()=>{}); });
     q('#ok').addEventListener('click',()=>{ const nm=val(s,'w-name').trim(); if(!nm) return q('#w-name').focus();
       const bs=val(s,'w-bal').trim(), l=val(s,'w-lim').trim(), pr=val(s,'w-pri').trim(), k=val(s,'w-kind');
@@ -1543,6 +1544,7 @@ function openWallet(id){
         principal:k==='loan'&&pr!==''?Math.abs(num(pr)):null,
         payDay:k==='card'&&val(s,'w-pay')?+val(s,'w-pay'):null, revolving:k==='card'&&q('#w-rev').checked, revRate:k==='card'&&q('#w-rev').checked&&val(s,'w-rate')?Math.abs(num(val(s,'w-rate'))):null});
       if(isInv(w) && q('#w-inv') && q('#w-inv').value.trim()!==''){ const nv=Math.abs(num(q('#w-inv').value)); const cur0=invInfo(w); if(!cur0 || Math.round(cur0.principal)!==nv){ w.invPrincipal=nv; w.invFrom=todayStr(); w.invTs=Date.now(); } }
+      if(q('#w-cash')){ const cv=q('#w-cash').value.trim(); w.cash= cv===''? null : Math.abs(num(cv)); }
       if(changed){ freezeInv(w); w.balance=nb; w.baseDate=todayStr(); w.baseTs=Date.now(); }
       const i=S.wallets.findIndex(x=>x.id===w.id); if(i>=0) S.wallets[i]=w; else S.wallets.push(w);
       close(); render(); saveMeta('wallets',{items:S.wallets}).catch(()=>{}); }); });
