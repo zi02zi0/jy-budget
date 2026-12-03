@@ -294,7 +294,10 @@ tfoot td b{color:var(--text);font-weight:500;margin-left:6px}
 .prop input,.prop select{border:0;background:none;border-radius:4px;padding:6px 6px;width:100%;min-width:0;outline:none}
 .prop input:hover,.prop select:hover,.prop input:focus,.prop select:focus{background:var(--hover)}
 .prop input[type=checkbox]{width:16px;height:16px;padding:0;accent-color:var(--blue)}
-.amt-in{display:flex;align-items:center;gap:2px}
+.amt-in{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.prop .amt-in>input{flex:1 1 0;min-width:0;width:auto}
+.calc-keys{display:none;flex:1 0 100%;gap:6px;padding:4px 0 2px 30px}.amt-in:focus-within .calc-keys,.amt-in.calc-on .calc-keys{display:flex}
+.amt-in .calc-keys button{width:auto;flex:1 1 0;max-width:56px;height:30px;font-size:16px;color:var(--text)}
 .amt-in button{border:0;background:var(--hover);border-radius:4px;width:28px;height:28px;flex:0 0 28px;font-size:12.5px;color:var(--text2)}
 .divider{height:1px;background:var(--line);margin:12px 0}
 .peek-sub{font-size:13px;color:var(--text2);margin:6px 0 2px;font-weight:500}
@@ -897,7 +900,7 @@ function openRoutine(id){
    ${prop('▾','묶음','r-grp',`<select id="r-grp"><option value="">자동 (카테고리로)</option>${RT_GROUPS.map(g=>`<option ${g===r.grp?'selected':''}>${esc(g)}</option>`).join('')}</select>`)}
    ${prop('↻','주기','r-freq',`<div style="display:flex;gap:6px;align-items:center"><select id="r-freq" onchange="this.nextElementSibling.hidden=this.value!=='year'"><option value="">매달</option><option value="year" ${r.freq==='year'?'selected':''}>매년</option></select><select id="r-month" ${r.freq==='year'?'':'hidden'}>${Array.from({length:12},(_,i)=>`<option value="${i+1}" ${+(r.month||+todayStr().slice(5,7))===i+1?'selected':''}>${i+1}월</option>`).join('')}</select></div>`)}
    ${prop('◷','날짜','r-day',`<select id="r-day">${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${+r.day===i+1?'selected':''}>${i+1}일${i+1>=29?' (없는 달은 말일)':''}</option>`).join('')}</select>`)}
-   <div class="prop"><label for="r-amt"><span class="pi">#</span>금액</label><div class="amt-in"><button type="button" id="r-sign" title="나가는 돈 / 들어오는 돈">${sign<0?'출':'입'}</button><input id="r-amt" class="num" inputmode="numeric" value="${r.amt?Math.abs(r.amt).toLocaleString('ko-KR'):''}" placeholder="비어 있음"></div></div>
+   <div class="prop"><label for="r-amt"><span class="pi">#</span>금액</label><div class="amt-in"><button type="button" id="r-sign" title="나가는 돈 / 들어오는 돈">${sign<0?'출':'입'}</button><input id="r-amt" class="num" inputmode="numeric" value="${r.amt?Math.abs(r.amt).toLocaleString('ko-KR'):''}" placeholder="비어 있음">${calcKeys}</div></div>
    ${fxRow('r',r.cur,r.fx,r.cur?fxRate(r.cur):0)}
    ${prop('📅','주말·공휴일엔','r-biz',`<select id="r-biz">${[['','그 날짜 그대로'],['prev','전 평일로 앞당기기'],['next','다음 평일로 미루기']].map(([v,l])=>`<option value="${v}" ${(r.biz||'')===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    ${prop('☑','금액 변동','r-vary',`<label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px"><input type="checkbox" id="r-vary" ${r.vary?'checked':''} style="width:16px;height:16px">매달 달라요 (지난번 금액으로 초안)</label>`)}
@@ -1105,6 +1108,13 @@ function ctxMenu(x,y,items){
 }
 document.addEventListener('mousedown',e=>{ if(Date.now()-(window.__lpAt||0)<600) return; if(!e.target.closest('#ctx')) closeCtx(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeCtx(); });
+/* 계산 기호 버튼: 누를 때 금액 칸 포커스를 유지하고 커서 위치에 기호를 넣어요 */
+['pointerdown','mousedown'].forEach(ev=>document.addEventListener(ev,e=>{ if(e.target.closest?.('.calc-keys')) e.preventDefault(); }));
+document.addEventListener('focusin',e=>{ const w=e.target.closest?.('.amt-in'); if(w){ clearTimeout(w._ct); w.classList.add('calc-on'); } });
+document.addEventListener('focusout',e=>{ const w=e.target.closest?.('.amt-in'); if(w){ clearTimeout(w._ct); w._ct=setTimeout(()=>{ if(!w.contains(document.activeElement)) w.classList.remove('calc-on'); },400); } });
+document.addEventListener('pointerup',e=>{ const b=e.target.closest?.('.calc-keys [data-op]'); if(!b) return; e.preventDefault();
+  const inp=b.closest('.amt-in')?.querySelector('input.num'); if(!inp) return; const focused=document.activeElement===inp, v=inp.value, a=focused?(inp.selectionStart??v.length):v.length, z=focused?(inp.selectionEnd??v.length):v.length, op={'−':'-','×':'*','÷':'/'}[b.dataset.op]||b.dataset.op;
+  inp.value=v.slice(0,a)+op+v.slice(z); inp.focus(); try{ inp.setSelectionRange(a+1,a+1); }catch(_){} inp.dispatchEvent(new Event('input',{bubbles:true})); });
 window.addEventListener('scroll',closeCtx,{passive:true}); window.addEventListener('resize',closeCtx);
 async function delTx(ids){ const set=new Set(ids); const touched=new Set(); for(const [k,arr] of Object.entries(S.months)){ const n=arr.length; S.months[k]=arr.filter(x=>!set.has(x.id)); if(S.months[k].length!==n) touched.add(k);} S.sel=new Set(); render(); setStatus(`${ids.length}건 삭제함`); await saveMonths(touched); }
 async function pasteAt(date){ if(!S.clip.length) return; const items=S.clip; const first=items.map(t=>t.date).sort()[0]; const off=dayDiff(first,date); const touched=new Set();
@@ -1332,7 +1342,17 @@ function sheet(html, onMount){
 function escClose(e){ if(e.key==='Escape') close(); }
 function close(){ $('#sheetRoot').innerHTML=''; document.removeEventListener('keydown',escClose); }
 const val=(s,id)=>s.querySelector('#'+id)?.value;
-const num=v=>{const n=Number(String(v??'').replace(/[^\d.-]/g,'')); return isFinite(n)?n:0;};
+/* 금액 칸 계산기: 19300*2, 50,000-1200, (3+2)x1000 같은 식을 계산해요 (eval 없이 직접 풀어요) */
+function calcExpr(src){ const s=String(src??'').replace(/[,\s원]/g,'').replace(/[xX×]/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+  if(!s || !/^[\d.+\-*/()]+$/.test(s)) return null; let i=0;
+  const numTok=()=>{ const m=/^(\d+(\.\d+)?|\.\d+)/.exec(s.slice(i)); if(!m) throw 0; i+=m[0].length; return +m[0]; };
+  const fac=()=>{ const c=s[i]; if(c==='-'){i++; return -fac();} if(c==='+'){i++; return fac();} if(c==='('){ i++; const v=expr(); if(s[i]!==')') throw 0; i++; return v; } return numTok(); };
+  const term=()=>{ let v=fac(); while(s[i]==='*'||s[i]==='/'){ const o=s[i++]; const r=fac(); v= o==='*'? v*r : v/r; } return v; };
+  const expr=()=>{ let v=term(); while(s[i]==='+'||s[i]==='-'){ const o=s[i++]; const r=term(); v= o==='+'? v+r : v-r; } return v; };
+  try{ const v=expr(); return i===s.length && isFinite(v)? v : null; }catch(_){ return null; } }
+const hasOp=v=>/[\d)]\s*[+\-*/xX×÷−]\s*[\d(.]/.test(String(v??''));
+const num=v=>{ if(hasOp(v)){ const r=calcExpr(v); if(r!=null) return Math.round(r*100)/100; } const n=Number(String(v??'').replace(/[^\d.-]/g,'')); return isFinite(n)?n:0;};
+const calcKeys=`<span class="calc-keys" aria-label="계산 기호">${['+','−','×','÷'].map(o=>`<button type="button" data-op="${o}" tabindex="-1">${o}</button>`).join('')}</span>`;
 const prop=(icon,label,id,control)=>`<div class="prop"><label for="${id}"><span class="pi">${icon}</span>${label}</label>${control}</div>`;
 const actions=(canDelete,okLabel)=>`<div class="peek-actions">${canDelete?'<button class="btn danger l" id="del">삭제</button>':''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${okLabel||'저장'}</button></div>`;
 function confirmDelete(s, fn){
@@ -1375,7 +1395,7 @@ function openTx(id,presetDate,draft,tpl){
     ${draft?`<div class="note" style="margin-bottom:10px">↻ 매달 반복되는 루틴의 ${+draft.rym.slice(5)}월 초안이에요.${draft.hint?` 금액은 <b>${esc(draft.hint)}</b>이에요.`:draft.vary?' 금액은 지난번 기록이니 이번 달 금액으로 고쳐 주세요.':''} 확인하고 <b>입력 완료</b>를 누르면 내역으로 저장돼요.</div>`:''}
     <div class="seg" role="group" aria-label="종류" style="justify-self:start;margin:0 0 10px"><button type="button" data-mode="n" aria-pressed="${mode==='n'}">지출 · 수입</button><button type="button" data-mode="x" aria-pressed="${mode==='x'}">⇄ 내 지갑끼리 이체</button></div>
     ${prop('◷','결제일','f-date',`<input id="f-date" type="date" value="${t.date}">`)}
-    <div class="prop"><label for="f-amt"><span class="pi">#</span><span id="amtLabel">금액</span></label><div class="amt-in"><button type="button" id="f-sign" aria-label="나가는 돈 / 들어오는 돈 바꾸기" title="나가는 돈 / 들어오는 돈">${sign<0?'출':'입'}</button><input id="f-amt" class="num" inputmode="numeric" value="${t.amt?Math.abs(t.amt).toLocaleString('ko-KR'):''}" placeholder="비어 있음"></div></div>
+    <div class="prop"><label for="f-amt"><span class="pi">#</span><span id="amtLabel">금액</span></label><div class="amt-in"><button type="button" id="f-sign" aria-label="나가는 돈 / 들어오는 돈 바꾸기" title="나가는 돈 / 들어오는 돈">${sign<0?'출':'입'}</button><input id="f-amt" class="num" inputmode="numeric" value="${t.amt?Math.abs(t.amt).toLocaleString('ko-KR'):''}" placeholder="비어 있음">${calcKeys}</div></div>
     <div id="fxWrap">${fxRow('f',t.cur,t.fx,t.cur&&t.fx&&t.amt?Math.abs(t.amt)/t.fx:(t.cur?fxRate(t.cur,t.id):0))}</div>
     <div id="rowCat">${prop('↗','카테고리','f-cat',`<select id="f-cat">${catOptions(t.cat)}</select>`)}</div>
     <div class="prop"><label for="f-wal"><span class="pi">↗</span><span id="walLabel">WALLET</span></label><select id="f-wal">${walOptions(t.wallet)}</select></div>
