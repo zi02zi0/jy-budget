@@ -1372,6 +1372,7 @@ function guessIdx(){ const all=allTx(); if(GIDX&&GIDXn===all.length) return GIDX
   for(const t of all){ if(isX(t)||t.draft||!t.cat||!catById(t.cat)) continue; if(/^잔액 맞춤|정산 차액/.test(t.name||'')) continue; const n=normName(t.name); if(!n) continue;
     add(ex,n,t); for(const k of new Set(gTok(t.name))) add(tk,k,t); rows.push([n,t]); }
   GIDX={ex,tk,rows}; GIDXn=all.length; return GIDX; }
+const REFUND_RE=/취소|환불|반품|refund/i;
 function guessFor(name){ const n=normName(name); if(n.length<1) return null; const I=guessIdx(); const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1])[0]?.[0]||'';
   if(I.ex[n]) return {cat:top(I.ex[n].c),wallet:I.ex[n].lw||top(I.ex[n].w),sure:true}; // 지갑은 가장 최근에 쓴 것
   const c={}, w={}; for(const k of gTok(name)){ const o=I.tk[k]; if(!o) continue; for(const [a,v] of Object.entries(o.c)) c[a]=(c[a]||0)+v; for(const [a,v] of Object.entries(o.w)) w[a]=(w[a]||0)+v; }
@@ -1444,13 +1445,16 @@ function openTx(id,presetDate,draft,tpl){
     q('#f-to').addEventListener('change',syncRec); s.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{syncPts();syncRec();}));
     fullBtn.addEventListener('click',syncRec); syncPts(); syncRec();
     fullBtn.addEventListener('click',()=>{ q('#f-amt').value=(+fullBtn.dataset.v).toLocaleString('ko-KR'); });
-    signBtn.addEventListener('click',()=>{sign=-sign; signBtn.textContent=sign<0?'출':'입';});
+    let signTouched=false; signBtn.addEventListener('click',()=>{sign=-sign; signTouched=true; signBtn.textContent=sign<0?'출':'입';});
     let catTouched=!!hit||!!draft||!!tpl, walTouched=!!hit||!!draft||!!tpl; // 기본 지갑(현대카드)은 이름으로 확실히 알 수 있을 때만 바뀌어요
     q('#f-cat').addEventListener('change',e=>{ catTouched=true; q('#catHint')?.remove(); const ty=catById(e.target.value)?.type; sign=ty==='수입'?1:-1; signBtn.textContent=sign<0?'출':'입'; });
     q('#f-wal').addEventListener('change',()=>{ walTouched=true; });
-    let gT; q('#f-name').addEventListener('input',()=>{ clearTimeout(gT); gT=setTimeout(()=>{ if(catTouched&&walTouched) return; const g=guessFor(val(s,'f-name')); if(!g) return;
-      if(!catTouched && g.cat && catById(g.cat)){ const sel=q('#f-cat'); if(sel.value!==g.cat){ sel.value=g.cat; const ty=catById(g.cat).type; sign=ty==='수입'?1:-1; signBtn.textContent=sign<0?'출':'입'; }
-        let h=q('#catHint'); if(!h){ h=document.createElement('span'); h.id='catHint'; h.className='faint'; h.style.cssText='display:block;text-align:right;font-size:11.5px;margin:-2px 4px 4px'; q('#rowCat').appendChild(h); } h.textContent='✦ 이름을 보고 자동으로 골랐어요 · 틀리면 바꿔 주세요'; }
+    let gT; q('#f-name').addEventListener('input',()=>{ clearTimeout(gT); gT=setTimeout(()=>{ if(catTouched&&walTouched) return; /* 취소·환불: 이름에서 그 말을 빼고 원래 결제의 카테고리를 찾고, 금액은 입금(+)으로 */
+      const nm0=val(s,'f-name'), refund=REFUND_RE.test(nm0), g=guessFor(refund? nm0.replace(new RegExp(REFUND_RE.source,'gi'),' ').trim() : nm0);
+      if(refund && !signTouched && sign<0){ sign=1; signBtn.textContent='입'; }
+      if(!g) return;
+      if(!catTouched && g.cat && catById(g.cat)){ const sel=q('#f-cat'); if(sel.value!==g.cat){ sel.value=g.cat; const ty=catById(g.cat).type; if(!signTouched){ sign= refund? 1 : ty==='수입'?1:-1; signBtn.textContent=sign<0?'출':'입'; } }
+        let h=q('#catHint'); if(!h){ h=document.createElement('span'); h.id='catHint'; h.className='faint'; h.style.cssText='display:block;text-align:right;font-size:11.5px;margin:-2px 4px 4px'; q('#rowCat').appendChild(h); } h.textContent= refund? '✦ 취소·환불이라 원래 결제와 같은 카테고리로 골랐어요 · 입금으로 적으면 그만큼 지출에서 빠져요' : '✦ 이름을 보고 자동으로 골랐어요 · 틀리면 바꿔 주세요'; }
       if(!walTouched && g.sure && g.wallet && walById(g.wallet)){ const ws=q('#f-wal'); if(ws.value!==g.wallet){ ws.value=g.wallet; ws.dispatchEvent(new Event('change')); walTouched=false; } }
     },180); });
     q('#f-amt').addEventListener('blur',e=>{const n=num(e.target.value); e.target.value=n?Math.abs(n).toLocaleString('ko-KR'):'';});
