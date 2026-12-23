@@ -578,14 +578,15 @@ function openPlan(id,date,presetDate){
    ${prop('◷',old&&p.repeat?'처음 날짜':'날짜','p-date',`<input id="p-date" type="date" value="${p.date}">`)}
    ${prop('↻','반복','p-rep',`<select id="p-rep">${[['','한 번만'],['year','매년'],['month','매달']].map(([v,l])=>`<option value="${v}" ${p.repeat===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    ${prop('🔔','미리 보기','p-lead',`<select id="p-lead">${[0,3,7,14,30,60].map(n=>`<option value="${n}" ${+(p.lead??14)===n?'selected':''}>${n?`${n}일 전부터 홈에 보이기`:'당일에만'}</option>`).join('')}</select>`)}
-   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><textarea id="p-memo" rows="6" placeholder="참고할 내용 (할인율, 신청 방법 등)" style="border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;color:var(--text);width:100%;resize:vertical">${esc(p.memo||'')}</textarea></div>
+   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><textarea id="p-memo" rows="3" placeholder="참고할 내용 (할인율, 신청 방법 등)" style="border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;color:var(--text);width:100%;resize:none;overflow:hidden;min-height:72px">${esc(p.memo||'')}</textarea></div>
    <div id="p-links" class="plan-links">${memoLinks(p.memo).map(linkA).join('')}</div>
    ${occ?`<div class="note" style="margin-top:8px">${+occ.slice(0,4)}년 ${+occ.slice(5,7)}월 ${+occ.slice(8)}일 회차 · ${isDone?'<b>완료했어요</b>':'아직 안 했어요'}</div>`:''}
    <div class="peek-actions">${old?'<button class="btn danger l" id="del">삭제</button>':''}${occ&&S.writable?`<button class="btn" id="p-done">${isDone?'완료 취소':'이번 회차 완료'}</button>`:''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${old?'저장':'만들기'}</button></div>`,
   s=>{ const q=x=>s.querySelector(x); q('#cancel').addEventListener('click',close);
     confirmDelete(s,()=>{ S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().catch(()=>{}); });
     q('#p-done')?.addEventListener('click',()=>{ close(); togglePlanDone(p.id,occ); });
-    q('#p-memo').addEventListener('input',()=>{ q('#p-links').innerHTML=memoLinks(val(s,'p-memo')).map(linkA).join(''); });
+    const fit=()=>{ const m=q('#p-memo'); m.style.height='auto'; m.style.height=(m.scrollHeight+2)+'px'; };
+    q('#p-memo').addEventListener('input',()=>{ fit(); q('#p-links').innerHTML=memoLinks(val(s,'p-memo')).map(linkA).join(''); }); fit(); requestAnimationFrame(fit);
     q('#ok').addEventListener('click',()=>{ const t=val(s,'p-title').trim(); if(!t) return q('#p-title').focus(); const d=val(s,'p-date'); if(!d) return q('#p-date').focus();
       Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,'')});
       const i=S.plans.findIndex(x=>x.id===p.id); if(i>=0) S.plans[i]=p; else S.plans.push(p);
