@@ -162,6 +162,13 @@ button.n:hover{background:var(--hover);color:var(--text)}
 .chip span{color:var(--text2)}
 .chip:hover{background:var(--hover)}
 .chip.inc span{color:var(--blue-t)}
+.chip.plan{background:var(--side);box-shadow:none;border-left:3px solid var(--orange,#d9730d)}.chip.plan.done{opacity:.45}.chip.plan.done b{text-decoration:line-through}
+.cal .planmark{display:none;border:0;background:none;padding:0;font-size:11px;text-align:left;line-height:1}.cal .planmark.done{opacity:.35}
+@media (max-width:700px){.cal .planmark{display:block}}
+.plan-list{display:grid;gap:6px}.plan-item{display:flex;align-items:center;gap:8px;background:var(--side);border-radius:6px;padding:8px 10px;border-left:3px solid var(--orange,#d9730d)}
+.plan-item.late{border-left-color:var(--red,#e03e3e)}.plan-main{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:0;background:none;text-align:left;padding:0;cursor:pointer;color:var(--text);font:inherit}
+.plan-d{font-weight:700;color:var(--orange,#d9730d);min-width:3.2em}.plan-item.late .plan-d{color:var(--red,#e03e3e)}.plan-memo{flex:1 1 100%;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-ok{flex:0 0 auto;font-size:12.5px;padding:4px 10px}
 .chip.draft{opacity:.5;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);border:1px dashed var(--line2)}
 .chip.draft:hover{opacity:.85}
 .chip[draggable=true]{cursor:grab}
@@ -397,7 +404,7 @@ html,body{min-height:100%} body{min-height:100vh}
 (()=>{
 "use strict";
 /* ---------- state ---------- */
-const S={db:null, months:{}, cats:[], wallets:[], fixed:[], stats:[], routines:[], settings:{food:{},foodDefault:0,groups:[]},
+const S={db:null, months:{}, cats:[], wallets:[], fixed:[], stats:[], routines:[], plans:[], settings:{food:{},foodDefault:0,groups:[]},
   loaded:{tx:false,meta:false}, tab:'home', ym:null, groupScope:'month',
   sel:new Set(), q:'', fCat:'', fWal:'', fDay:'', fAll:false, limit:150, writable:true};
 const IC={
@@ -536,6 +543,43 @@ function routineDrafts(ym){
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
 const saveRoutines=()=>saveMeta('recurring',{items:S.routines});
+
+/* ---------- 일정: 돈은 아니지만 잊으면 안 되는 일 (예: 1월 자동차세 연납) ----------
+   plans=[{id,title,date(첫 날짜),repeat:''|'year'|'month',lead(며칠 전부터 홈에 보일지),memo,done:[완료한 회차 날짜]}] · meta/schedules */
+const savePlans=()=>saveMeta('schedules',{items:S.plans});
+function planOcc(p,ym){ if(!p.date) return null; const s0=p.date.slice(0,7); if(ym<s0) return null;
+  if(!p.repeat) return s0===ym? p.date : null;
+  if(p.repeat==='year' && ym.slice(5)!==p.date.slice(5,7)) return null;
+  return `${ym}-${String(Math.min(+p.date.slice(8)||1,daysIn(ym))).padStart(2,'0')}`; }
+const planDone=(p,d)=>(p.done||[]).includes(d);
+function plansIn(ym){ const out=[]; for(const p of S.plans){ const d=planOcc(p,ym); if(d) out.push({p,date:d,done:planDone(p,d)}); } return out.sort((a,b)=>a.date.localeCompare(b.date)); }
+function upcomingPlans(){ const td=todayStr(), cur=ymOf(td), out=[];
+  for(let k=-2;k<=13;k++){ const ym=addMonths(cur,k); for(const o of plansIn(ym)){ if(o.done) continue; const dd=dayDiff(td,o.date), lead=+(o.p.lead??14);
+    if(dd<=lead && dd>=-60) out.push({...o,dd}); } }
+  return out.sort((a,b)=>a.date.localeCompare(b.date)); }
+const dLabel=dd=> dd===0?'오늘' : dd>0?`D-${dd}` : `${-dd}일 지남`;
+function planBlock(){ const ups=upcomingPlans(); if(!ups.length && !S.writable) return '';
+  const row=o=>`<div class="plan-item ${o.dd<0?'late':''}"><button class="plan-main" data-plan="${o.p.id}|${o.date}"><span class="plan-d num">${dLabel(o.dd)}</span><b>${esc(o.p.title)}</b><span class="faint num">${+o.date.slice(5,7)}/${+o.date.slice(8)}</span>${o.p.memo?`<span class="faint plan-memo">${esc(o.p.memo.split('\n')[0])}</span>`:''}</button>${S.writable?`<button class="btn plan-ok" data-plandone="${o.p.id}|${o.date}">완료</button>`:''}</div>`;
+  return `<section><div class="blk-h"><h2 class="blk"><span class="emo">📌</span>할 일 · 일정</h2>${S.writable?'<button class="ghost" id="newPlan" style="font-size:13px">+ 일정 추가</button>':''}</div>
+    ${ups.length? `<div class="plan-list">${ups.map(row).join('')}</div>` : `<div class="faint" style="font-size:13px">${S.plans.length?'다가오는 일정이 없어요. 날짜가 가까워지면 여기에 떠요.':'잊으면 안 되는 일(예: 1월 자동차세 연납)을 적어 두면 날짜가 가까워질 때 여기에 떠요.'}</div>`}</section>`; }
+async function togglePlanDone(id,date){ const p=S.plans.find(x=>x.id===id); if(!p) return; const d=new Set(p.done||[]); d.has(date)?d.delete(date):d.add(date); p.done=[...d].sort(); render(); setStatus(d.has(date)?'일정 완료':'완료 취소'); try{ await savePlans(); }catch(_){} }
+function openPlan(id,date,presetDate){
+  const old=id? S.plans.find(x=>x.id===id) : null; const p=old? {...old} : {id:'p'+uid(),title:'',date:presetDate||todayStr(),repeat:'',lead:14,memo:'',done:[]};
+  const occ=date||null, isDone=occ&&planDone(p,occ);
+  sheet(`<input class="peek-title" id="p-title" value="${esc(p.title)}" placeholder="할 일 (예: 자동차세 연납 신청)" aria-label="일정 이름">
+   ${prop('◷',old&&p.repeat?'처음 날짜':'날짜','p-date',`<input id="p-date" type="date" value="${p.date}">`)}
+   ${prop('↻','반복','p-rep',`<select id="p-rep">${[['','한 번만'],['year','매년'],['month','매달']].map(([v,l])=>`<option value="${v}" ${p.repeat===v?'selected':''}>${l}</option>`).join('')}</select>`)}
+   ${prop('🔔','미리 보기','p-lead',`<select id="p-lead">${[0,3,7,14,30,60].map(n=>`<option value="${n}" ${+(p.lead??14)===n?'selected':''}>${n?`${n}일 전부터 홈에 보이기`:'당일에만'}</option>`).join('')}</select>`)}
+   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><textarea id="p-memo" rows="6" placeholder="참고할 내용 (할인율, 신청 방법 등)" style="border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;color:var(--text);width:100%;resize:vertical">${esc(p.memo||'')}</textarea></div>
+   ${occ?`<div class="note" style="margin-top:8px">${+occ.slice(0,4)}년 ${+occ.slice(5,7)}월 ${+occ.slice(8)}일 회차 · ${isDone?'<b>완료했어요</b>':'아직 안 했어요'}</div>`:''}
+   <div class="peek-actions">${old?'<button class="btn danger l" id="del">삭제</button>':''}${occ&&S.writable?`<button class="btn" id="p-done">${isDone?'완료 취소':'이번 회차 완료'}</button>`:''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${old?'저장':'만들기'}</button></div>`,
+  s=>{ const q=x=>s.querySelector(x); q('#cancel').addEventListener('click',close);
+    confirmDelete(s,()=>{ S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().catch(()=>{}); });
+    q('#p-done')?.addEventListener('click',()=>{ close(); togglePlanDone(p.id,occ); });
+    q('#ok').addEventListener('click',()=>{ const t=val(s,'p-title').trim(); if(!t) return q('#p-title').focus(); const d=val(s,'p-date'); if(!d) return q('#p-date').focus();
+      Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,'')});
+      const i=S.plans.findIndex(x=>x.id===p.id); if(i>=0) S.plans[i]=p; else S.plans.push(p);
+      close(); render(); savePlans().catch(()=>{}); }); }); }
 const findDraft=key=>{ const [rid,ym]=key.split('|'); return routineDrafts(ym).find(d=>d.rid===rid); };
 
 /* ---------- 지갑 잔액 자동 계산 ----------
@@ -624,7 +668,7 @@ async function boot(){
   db.collection('meta').onSnapshot(snap=>{
     for(const d of snap.docs){ const v=d.data()||{};
       if(d.id==='settings') S.settings={food:{},foodDefault:0,groups:[],...JSON.parse(JSON.stringify(v))};
-      else if(['categories','wallets','fixed','stats','recurring'].includes(d.id)){ const key=d.id==='categories'?'cats':d.id==='recurring'?'routines':d.id; S[key]=(v.items||[]).map(x=>({...x})); }
+      else if(['categories','wallets','fixed','stats','recurring','schedules'].includes(d.id)){ const key=d.id==='categories'?'cats':d.id==='recurring'?'routines':d.id==='schedules'?'plans':d.id; S[key]=(v.items||[]).map(x=>({...x})); }
     }
     S.cats.sort((a,b)=>(a.order??0)-(b.order??0)); S.wallets.sort((a,b)=>(a.order??0)-(b.order??0));
     S.loaded.meta=true; render();
@@ -672,6 +716,7 @@ function vHome(){
       ${card('🔁','이달의 송금',won(t.송금),'c-move').replace('class="gcard"','class="gcard hide-m"')}
       ${card('⚖️','이달의 정산',wonS(t.정산,1),t.정산<0?'c-warn':'','<span>수입 + 지출 + 송금</span>')}
     </div></section>
+  ${planBlock()}
   <section><div class="blk-h"><h2 class="blk"><span class="emo">📅</span>MONTHLY CALENDAR</h2><div class="calnav">${(()=>{const n=routineDrafts(S.ym).length; return n?`<span class="faint" style="font-size:12.5px;margin-right:12px">연한 글씨 = 확인 대기 초안 ${n}건</span>`:''})()}<span class="calm">${ymLabel(S.ym)}</span><button class="ghost" data-calnav="-1" aria-label="이전 달">‹</button><button class="ghost today-btn" data-calnav="0">오늘</button><button class="ghost" data-calnav="1" aria-label="다음 달">›</button></div></div>${calendar(S.ym)}</section>
   <div class="cols">
     <section><h2 class="blk"><span class="emo">🍚</span>이달의 식비</h2>${foodCallout(fp)}</section>
@@ -779,6 +824,7 @@ function calendar(ym){
   const [y,m]=ym.split('-').map(Number); const first=(new Date(y,m-1,1).getDay()+6)%7; /* 월요일 시작 */ const n=daysIn(ym); const today=todayStr();
   const by={}; for(const t of allTx()){ if(ymOf(t.date)===ym) (by[t.date]=by[t.date]||[]).push(t); }
   for(const d of routineDrafts(ym)) (by[d.date]=by[d.date]||[]).push(d);
+  const pby={}; for(const o of plansIn(ym)) (pby[o.date]=pby[o.date]||[]).push(o);
   let h='월화수목금토일'.split('').map(d=>`<div class="dow">${d}</div>`).join('');
   const prevYm=addMonths(ym,-1), pn=daysIn(prevYm);
   for(let i=first-1;i>=0;i--) h+=`<div class="d other"><div class="dh"><span class="n">${pn-i}</span></div></div>`;
@@ -789,6 +835,7 @@ function calendar(ym){
       ${xs.map(x=>`<button class="chip ${typeOf(x)==='수입'?'inc':isX(x)?'xfer':''} ${x.draft?'draft':''} ${S.sel.has(x.id)?'sel':''}" ${S.writable?`draggable="true" data-drag="${x.draft?'d:'+x.rid+'|'+x.rym:'t:'+x.id}"`:''} ${x.draft?`data-draft="${x.rid}|${x.rym}" title="루틴 초안 · 눌러서 확인 · 끌어서 날짜 이동"`:`data-tx="${x.id}" title="끌어서 다른 날짜로 옮길 수 있어요"`}><b>${esc(x.name)}</b><span class="num">${isX(x)?'⇄ ':''}${txAmt(x)}</span></button>`).join('')}
       
       ${(()=>{ const nd=xs.filter(x=>x.draft).length; return nd?`<button class="rtmark" data-day="${ds}" aria-label="루틴 초안 ${nd}건">↻${nd}</button>`:''; })()}
+      ${(pby[ds]||[]).map(o=>`<button class="chip plan ${o.done?'done':''}" data-plan="${o.p.id}|${o.date}" title="일정 · 눌러서 보기"><b>📌 ${esc(o.p.title)}</b></button><button class="planmark ${o.done?'done':''}" data-plan="${o.p.id}|${o.date}" aria-label="일정 ${esc(o.p.title)}">📌</button>`).join('')}
       ${spend?`<button class="daysum num" data-day="${ds}">${Math.abs(spend)>=1000000?`<span class="pc-only">${won(spend)}</span><span class="m-only">${manChun(spend)}</span>`:won(spend)}</button>`:''}</div>`; }
   const tail=(7-((first+n)%7))%7; for(let i=1;i<=tail;i++) h+=`<div class="d other"><div class="dh"><span class="n">${i}</span></div></div>`;
   return `<div class="cal-wrap"><div class="cal">${h}</div></div>`;
@@ -1149,7 +1196,7 @@ $('#main').addEventListener('contextmenu',e=>{
       {label:'이번 달은 건너뛰기',run:()=>{ const r=S.routines.find(x=>x.id===d.rid); if(!r) return; r.skips=[...(r.skips||[]),d.rym]; render(); saveRoutines().catch(()=>{}); }},
       '-',{label:'루틴 수정',run:()=>openRoutine(d.rid)}]); return; }
   if(cell && S.writable){ const date=cell.dataset.cell;
-    ctxMenu(X,Y,[{label:`${+date.slice(5,7)}월 ${+date.slice(8)}일에 새 내역`,run:()=>openTx(null,date)},
+    ctxMenu(X,Y,[{label:`${+date.slice(5,7)}월 ${+date.slice(8)}일에 새 내역`,run:()=>openTx(null,date)},{label:'이 날에 일정 추가',hint:'📌',run:()=>openPlan(null,null,date)},
       ...(S.clip.length?[{label:`여기에 붙여넣기 (${S.clip.length}건)`,run:()=>pasteAt(date)}]:[]),
       ...(S.sel.size?[{label:`선택한 ${S.sel.size}건 여기로 복사`,run:()=>{ const ids=[...S.sel].filter(findTx); const f=ids.map(i=>findTx(i).t.date).sort()[0]; shiftTx(ids,dayDiff(f,date),true); }},{label:`선택한 ${S.sel.size}건 여기로 이동`,run:()=>{ const ids=[...S.sel].filter(findTx); const f=ids.map(i=>findTx(i).t.date).sort()[0]; shiftTx(ids,dayDiff(f,date),false); }}]:[]),
       {label:'이 날 내역 보기',run:()=>{ S.fDay=date; S.tab='list'; render(); window.scrollTo({top:0}); }}]); return; }
@@ -1165,6 +1212,8 @@ $('#main').addEventListener('click',e=>{
   let el;
   if(el=g('calnav')){ const k=+el.dataset.calnav; S.ym=k?addMonths(S.ym,k):ymOf(todayStr()); S.fDay=''; render(); return; }
   if(el=g('dayshift')){ shiftDay(+el.dataset.dayshift); return; }
+  if(el=g('plandone')){ const [pid,pd]=el.dataset.plandone.split('|'); togglePlanDone(pid,pd); return; }
+  if(el=g('plan')){ const [pid,pd]=el.dataset.plan.split('|'); openPlan(pid,pd); return; }
   if(el=g('add')){ openTx(null, el.dataset.add); return; }
   if(el=g('day')){ S.fDay=el.dataset.day; S.tab='list'; render(); window.scrollTo({top:0}); return; }
   if(el=g('draft')){ const d=findDraft(el.dataset.draft); if(d) openTx(null,null,d); return; }
@@ -1183,6 +1232,7 @@ $('#main').addEventListener('click',e=>{
   if(id==='more'){ S.limit+=200; render(); }
   else if(id==='clrDay'){ S.fDay=''; render(); }
   else if(id==='editFood') openFood();
+  else if(id==='newPlan') openPlan(null,null);
   else if(id==='addRow') openTx(null);
   else if(id==='addWal') openWallet(null);
   else if(id==='addCat') openCat(null);
@@ -1640,7 +1690,7 @@ async function download(kind){
   if(!dl){ msg.textContent='이 화면에서는 파일을 내려받을 수 없어요.'; return; }
   const stamp=todayStr();
   let filename, data;
-  if(kind==='json'){ filename=`가계부-백업-${stamp}.json`; data=JSON.stringify({exportedAt:new Date().toISOString(),categories:S.cats,wallets:S.wallets,fixed:S.fixed,stats:S.stats,settings:S.settings,transactions:allTx()},null,1); }
+  if(kind==='json'){ filename=`가계부-백업-${stamp}.json`; data=JSON.stringify({exportedAt:new Date().toISOString(),categories:S.cats,wallets:S.wallets,fixed:S.fixed,stats:S.stats,routines:S.routines,schedules:S.plans,settings:S.settings,transactions:allTx()},null,1); }
   else { const q=v=>{v=String(v??''); return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
     const rows=[['결제일','결제내역','금액','분류','카테고리','지갑','메모','귀속월','할부결제액','개월수','무이자','월납입금','총이자']];
     for(const t of allTx()){ const i=t.pay?installment(t.pay,t.months,t.free):null; rows.push([t.date,t.name,t.amt,typeOf(t),isX(t)?'→ '+(walById(t.to)?.name||''):(catById(t.cat)?.name||''),walById(t.wallet)?.name||'',t.memo||'',t.bm||'',t.pay??'',t.months??'',t.pay?(t.free?'Y':'N'):'',i?-i.monthly:'',i?i.interest:'']); }
