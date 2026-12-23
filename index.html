@@ -168,6 +168,8 @@ button.n:hover{background:var(--hover);color:var(--text)}
 .plan-list{display:grid;gap:6px}.plan-item{display:flex;align-items:center;gap:8px;background:var(--side);border-radius:6px;padding:8px 10px;border-left:3px solid var(--orange,#d9730d)}
 .plan-item.late{border-left-color:var(--red,#e03e3e)}.plan-main{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border:0;background:none;text-align:left;padding:0;cursor:pointer;color:var(--text);font:inherit}
 .plan-d{font-weight:700;color:var(--orange,#d9730d);min-width:3.2em}.plan-item.late .plan-d{color:var(--red,#e03e3e)}.plan-memo{flex:1 1 100%;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-link{flex:0 0 auto;font-size:12.5px;color:var(--blue,#2383e2);text-decoration:none;padding:4px 6px;border-radius:4px;white-space:nowrap}.plan-link:hover{background:var(--hover);text-decoration:underline}
+.plan-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin:2px 0 4px 160px}.plan-links:empty{display:none}@media (max-width:700px){.plan-links{margin-left:110px}.plan-item{flex-wrap:wrap}.plan-main{flex:1 1 60%}}
 .plan-ok{flex:0 0 auto;font-size:12.5px;padding:4px 10px}
 .chip.draft{opacity:.5;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);border:1px dashed var(--line2)}
 .chip.draft:hover{opacity:.85}
@@ -557,9 +559,15 @@ function upcomingPlans(){ const td=todayStr(), cur=ymOf(td), out=[];
   for(let k=-2;k<=13;k++){ const ym=addMonths(cur,k); for(const o of plansIn(ym)){ if(o.done) continue; const dd=dayDiff(td,o.date), lead=+(o.p.lead??14);
     if(dd<=lead && dd>=-60) out.push({...o,dd}); } }
   return out.sort((a,b)=>a.date.localeCompare(b.date)); }
+/* 세부 내용 속 주소(https://…, www.…, wetax.go.kr 같은 것)를 눌러서 열 수 있는 링크로 */
+const URL_RE=/\b(?:https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:go\.kr|co\.kr|or\.kr|ne\.kr|kr|com|net|org|io)(?:\/[^\s<>"']*)?)/gi;
+const memoLinks=t=>[...new Set((String(t||'').match(URL_RE)||[]).map(u=>u.replace(/[.,)\]]+$/,'')))];
+const linkHref=u=>/^https?:\/\//i.test(u)? u : 'https://'+u;
+const linkTxt=u=>u.replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/\/$/,'');
+const linkA=u=>`<a class="plan-link" href="${esc(linkHref(u))}" target="_blank" rel="noopener">🔗 ${esc(linkTxt(u).length>28?linkTxt(u).slice(0,27)+'…':linkTxt(u))}</a>`;
 const dLabel=dd=> dd===0?'오늘' : dd>0?`D-${dd}` : `${-dd}일 지남`;
 function planBlock(){ const ups=upcomingPlans(); if(!ups.length && !S.writable) return '';
-  const row=o=>`<div class="plan-item ${o.dd<0?'late':''}"><button class="plan-main" data-plan="${o.p.id}|${o.date}"><span class="plan-d num">${dLabel(o.dd)}</span><b>${esc(o.p.title)}</b><span class="faint num">${+o.date.slice(5,7)}/${+o.date.slice(8)}</span>${o.p.memo?`<span class="faint plan-memo">${esc(o.p.memo.split('\n')[0])}</span>`:''}</button>${S.writable?`<button class="btn plan-ok" data-plandone="${o.p.id}|${o.date}">완료</button>`:''}</div>`;
+  const row=o=>`<div class="plan-item ${o.dd<0?'late':''}"><button class="plan-main" data-plan="${o.p.id}|${o.date}"><span class="plan-d num">${dLabel(o.dd)}</span><b>${esc(o.p.title)}</b><span class="faint num">${+o.date.slice(5,7)}/${+o.date.slice(8)}</span>${o.p.memo?`<span class="faint plan-memo">${esc(o.p.memo.split('\n')[0])}</span>`:''}</button>${memoLinks(o.p.memo).slice(0,3).map(linkA).join('')}${S.writable?`<button class="btn plan-ok" data-plandone="${o.p.id}|${o.date}">완료</button>`:''}</div>`;
   return `<section><div class="blk-h"><h2 class="blk"><span class="emo">📌</span>할 일 · 일정</h2>${S.writable?'<button class="ghost" id="newPlan" style="font-size:13px">+ 일정 추가</button>':''}</div>
     ${ups.length? `<div class="plan-list">${ups.map(row).join('')}</div>` : `<div class="faint" style="font-size:13px">${S.plans.length?'다가오는 일정이 없어요. 날짜가 가까워지면 여기에 떠요.':'잊으면 안 되는 일(예: 1월 자동차세 연납)을 적어 두면 날짜가 가까워질 때 여기에 떠요.'}</div>`}</section>`; }
 async function togglePlanDone(id,date){ const p=S.plans.find(x=>x.id===id); if(!p) return; const d=new Set(p.done||[]); d.has(date)?d.delete(date):d.add(date); p.done=[...d].sort(); render(); setStatus(d.has(date)?'일정 완료':'완료 취소'); try{ await savePlans(); }catch(_){} }
@@ -571,11 +579,13 @@ function openPlan(id,date,presetDate){
    ${prop('↻','반복','p-rep',`<select id="p-rep">${[['','한 번만'],['year','매년'],['month','매달']].map(([v,l])=>`<option value="${v}" ${p.repeat===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    ${prop('🔔','미리 보기','p-lead',`<select id="p-lead">${[0,3,7,14,30,60].map(n=>`<option value="${n}" ${+(p.lead??14)===n?'selected':''}>${n?`${n}일 전부터 홈에 보이기`:'당일에만'}</option>`).join('')}</select>`)}
    <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><textarea id="p-memo" rows="6" placeholder="참고할 내용 (할인율, 신청 방법 등)" style="border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;color:var(--text);width:100%;resize:vertical">${esc(p.memo||'')}</textarea></div>
+   <div id="p-links" class="plan-links">${memoLinks(p.memo).map(linkA).join('')}</div>
    ${occ?`<div class="note" style="margin-top:8px">${+occ.slice(0,4)}년 ${+occ.slice(5,7)}월 ${+occ.slice(8)}일 회차 · ${isDone?'<b>완료했어요</b>':'아직 안 했어요'}</div>`:''}
    <div class="peek-actions">${old?'<button class="btn danger l" id="del">삭제</button>':''}${occ&&S.writable?`<button class="btn" id="p-done">${isDone?'완료 취소':'이번 회차 완료'}</button>`:''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${old?'저장':'만들기'}</button></div>`,
   s=>{ const q=x=>s.querySelector(x); q('#cancel').addEventListener('click',close);
     confirmDelete(s,()=>{ S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().catch(()=>{}); });
     q('#p-done')?.addEventListener('click',()=>{ close(); togglePlanDone(p.id,occ); });
+    q('#p-memo').addEventListener('input',()=>{ q('#p-links').innerHTML=memoLinks(val(s,'p-memo')).map(linkA).join(''); });
     q('#ok').addEventListener('click',()=>{ const t=val(s,'p-title').trim(); if(!t) return q('#p-title').focus(); const d=val(s,'p-date'); if(!d) return q('#p-date').focus();
       Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,'')});
       const i=S.plans.findIndex(x=>x.id===p.id); if(i>=0) S.plans[i]=p; else S.plans.push(p);
