@@ -170,6 +170,7 @@ button.n:hover{background:var(--hover);color:var(--text)}
 .plan-d{font-weight:700;color:var(--orange,#d9730d);min-width:3.2em}.plan-item.late .plan-d{color:var(--red,#e03e3e)}.plan-memo{flex:1 1 100%;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plan-link{flex:0 0 auto;font-size:12.5px;color:var(--blue,#2383e2);text-decoration:none;padding:4px 6px;border-radius:4px;white-space:nowrap}.plan-link:hover{background:var(--hover);text-decoration:underline}
 .plan-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin:2px 0 4px 160px}.plan-links:empty{display:none}@media (max-width:700px){.plan-links{margin-left:110px}.plan-item{flex-wrap:wrap}.plan-main{flex:1 1 60%}}
+.done-link{border:0;cursor:pointer;font:inherit;font-size:12px}.done-link:hover{text-decoration:underline}
 .plan-ok{flex:0 0 auto;font-size:12.5px;padding:4px 10px}
 .chip.draft{opacity:.5;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);border:1px dashed var(--line2)}
 .chip.draft:hover{opacity:.85}
@@ -527,12 +528,15 @@ function wireFx(s,px,excludeId){ const q=x=>s.querySelector(x); const sel=q('#'+
   amt.addEventListener('change',()=>{ if(sel.value==='KRW') return; const f=parseFloat(String(fx.value).replace(/,/g,''))||0, a=Math.abs(num(amt.value)); if(f>0&&a>0) rt.value=rateTxt(a/f); });
   return ()=> sel.value==='KRW'? null : {cur:sel.value, fx:parseFloat(String(fx.value).replace(/,/g,''))||0}; }
 const LIVE_FROM='2026-10'; // 이 달부터 실제로 쓰기 시작 · 그 전 달에는 루틴 초안을 만들지 않아요
+/* 루틴이 그 달에 이미 입력됐다고 보는 내역: 루틴으로 만든 그 달 내역, 또는 이름이 같은 내역 (그 달 날짜이거나 귀속월이 그 달) */
+const monthPool=ym=>(S.months[ym]||[]).concat(allTx().filter(t=>t.bm===ym && ymOf(t.date)!==ym));
+const routineMatch=(r,ym,pool)=>(pool||monthPool(ym)).find(t=>(t.rid===r.id && t.rym===ym) || normName(t.name)===normName(r.name));
 function routineDrafts(ym){
   if(ym<LIVE_FROM) return [];
-  const out=[]; /* 그 달 내역 + 다른 날짜에 있지만 귀속월이 그 달인 내역 */ const mtx=(S.months[ym]||[]).concat(allTx().filter(t=>t.bm===ym && ymOf(t.date)!==ym));
+  const out=[]; const mtx=monthPool(ym);
   for(const r of S.routines){
     if(r.paused) continue; if(r.freq==='year' && +ym.slice(5)!==(+r.month||1)) continue; if(r.start && ym<r.start) continue; if(r.end && ym>r.end) continue; if((r.skips||[]).includes(ym)) continue;
-    if(mtx.some(t=>(t.rid===r.id && t.rym===ym) || normName(t.name)===normName(r.name))) continue;
+    if(routineMatch(r,ym,mtx)) continue;
     const day=bizDay(ym,Math.min(+r.day||1,daysIn(ym)),r.biz);
     let amt=r.amt, cmemo=''; if(r.vary){ const l=latestOf(r,ym); if(l) amt=l.amt; }
     if(r.cur && +r.fx>0){ const rate=fxRate(r.cur); amt=(r.amt<0?-1:1)*Math.round(r.fx*rate); cmemo=`${fmtFx(r.cur,r.fx)} (${curSym(r.cur)}1 = ${rateTxt(rate).toLocaleString('ko-KR')}원, ${fxBasis(r.cur)})`; }
@@ -1086,8 +1090,11 @@ function vCat(){
 }
 function vRoutine(){
   const cur=ymOf(todayStr()); const pend=new Set(routineDrafts(S.ym).map(d=>d.rid));
-  const mtx=S.months[S.ym]||[]; const doneIn=r=>mtx.some(t=>(t.rid===r.id&&t.rym===S.ym)||normName(t.name)===normName(r.name));
-  const status=r=> (r.freq==='year' && +S.ym.slice(5)!==(+r.month||1))?`<span class="tag t-gray">${r.month||1}월 결제</span>`: doneIn(r)?'<span class="tag t-green">입력 완료</span>': r.end&&r.end<S.ym?'<span class="tag t-gray">끝남</span>': r.paused?'<span class="tag t-gray">멈춤</span>': (r.start&&S.ym<r.start)?'<span class="tag t-gray">기록 없음</span>': (r.skips||[]).includes(S.ym)?'<span class="tag t-yellow">건너뜀</span>': pend.has(r.id)?'<span class="tag t-orange">확인 대기</span>':'<span class="tag t-green">입력 완료</span>';
+  const mtx=monthPool(S.ym); const doneIn=r=>routineMatch(r,S.ym,mtx);
+  /* 입력 완료를 누르면 그렇게 판단한 내역이 열려요 · 날짜와 이름이 다르면 같이 보여줘요 */
+  const doneTag=r=>{ const t=doneIn(r); if(!t) return '<span class="tag t-green">입력 완료</span>'; const other=normName(t.name)!==normName(r.name);
+    return `<button class="tag t-green done-link" data-tx="${t.id}" title="${esc(t.name)} · ${t.date} 내역 열기">입력 완료 · ${+t.date.slice(5,7)}/${+t.date.slice(8)}${other?` (${esc(t.name)})`:''}${t.bm&&t.bm!==ymOf(t.date)?' · 귀속월':''}</button>`; };
+  const status=r=> (r.freq==='year' && +S.ym.slice(5)!==(+r.month||1))?`<span class="tag t-gray">${r.month||1}월 결제</span>`: doneIn(r)?doneTag(r): r.end&&r.end<S.ym?'<span class="tag t-gray">끝남</span>': r.paused?'<span class="tag t-gray">멈춤</span>': (r.start&&S.ym<r.start)?'<span class="tag t-gray">기록 없음</span>': (r.skips||[]).includes(S.ym)?'<span class="tag t-yellow">건너뜀</span>': pend.has(r.id)?'<span class="tag t-orange">확인 대기</span>':'<span class="tag t-green">입력 완료</span>';
   const act=S.routines.filter(r=>!r.paused&&!(r.end&&r.end<cur)&&!(r.kind!=='이체'&&isGroupW(r.wallet))); const mAmt=r=>r.freq==='year'? rtAmt(r)/12 : rtAmt(r); // 연 결제는 한 달치로 나눠서
   const out=Math.round(act.filter(r=>r.kind!=='이체'&&r.amt<0).reduce((a,r)=>a-mAmt(r),0)), inn=Math.round(act.filter(r=>r.kind!=='이체'&&r.amt>0).reduce((a,r)=>a+mAmt(r),0)), xf=Math.round(act.filter(r=>r.kind==='이체').reduce((a,r)=>a-mAmt(r),0));
   const row=r=>{const c=catById(r.cat); return `<tr class="click" data-rt="${r.id}" ${S.writable?`draggable="true" data-ro="rt:${r.id}"`:''}><td>${S.writable?grip:''}</td><td class="ttl">${esc(r.name)}</td><td class="r num">${r.freq==='year'?`매년 ${r.month||1}/${r.day}`:`${r.day}일`}</td><td class="r num">${r.cur&&+r.fx>0?`<span class="badge" title="외화 결제 · ${fxBasis(r.cur)}">${fmtFx(r.cur,r.fx)}</span> ${won(rtAmt(r))}`:won(r.amt)}${r.vary?' <span class="badge">변동</span>':''}</td><td>${r.kind==='이체'?'<span class="tag t-gray">⇄ 이체</span>':catTag(c)}</td><td class="muted">${r.kind==='이체'?`${esc(walById(r.wallet)?.name||'미지정')} → ${esc(walById(r.to)?.name||'미지정')}`:esc(walById(r.wallet)?.name||'')}</td><td>${status(r)}</td><td class="muted num">${esc((r.start||'').replace('-','.'))} ~ ${r.end?esc(r.end.replace('-','.')):''}</td></tr>`;};
