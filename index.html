@@ -184,6 +184,7 @@ button.n:hover{background:var(--hover);color:var(--text)}
 @media (hover:none){.memo-tools button:hover{background:none;color:var(--text2)}}
 .memo-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px}.memo-links:empty{display:none}
 .detail-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}.memo-ed{min-width:0}.detail-h{font-weight:600;font-size:14px}
+.detail-sec.drop-on{outline:2px dashed var(--blue,#2383e2);outline-offset:4px;border-radius:6px;background:color-mix(in srgb,var(--blue,#2383e2) 6%,transparent)}
 .att-h{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-weight:600;font-size:14px}.att-add{font-size:12.5px;font-weight:500;cursor:pointer}
 .att-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.att{position:relative;aspect-ratio:1;min-width:0;border-radius:6px;overflow:hidden;background:var(--hover)}
 .att-img{border:0;padding:0;width:100%;height:100%;background:none;cursor:zoom-in;display:block;position:relative;overflow:hidden}.att-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.att-load{position:absolute;inset:0;display:grid;place-items:center}.att-load{font-size:12px;color:var(--text3)}
@@ -652,14 +653,24 @@ function viewImg(id){ const ov=document.createElement('div'); ov.className='img-
   imgGet(id).then(src=>{ if(!src) return; ov.querySelector('img').src=src; ov.querySelector('a').href=src; }); }
 function wireAtt(s,t){ const grid=s.querySelector('#attGrid'), inp=s.querySelector('#f-att'); if(!grid) return {list:()=>t.imgs||[],cancel:()=>{},commit:()=>{}};
   let list=[...(t.imgs||[])]; const added=new Set(), removed=new Set();
-  const draw=()=>{ grid.innerHTML=list.map(x=>`<div class="att" data-aid="${x.id}"><button type="button" class="att-img" data-aview="${x.id}" aria-label="사진 크게 보기"><span class="att-load">…</span></button>${S.writable?`<button type="button" class="att-x" data-adel="${x.id}" aria-label="사진 빼기">✕</button>`:''}</div>`).join('') + (list.length?'':'<div class="faint" style="font-size:12.5px">영수증, 물건 사진 등을 붙여 둘 수 있어요.</div>');
+  const draw=()=>{ grid.innerHTML=list.map(x=>`<div class="att" data-aid="${x.id}"><button type="button" class="att-img" data-aview="${x.id}" aria-label="사진 크게 보기"><span class="att-load">…</span></button>${S.writable?`<button type="button" class="att-x" data-adel="${x.id}" aria-label="사진 빼기">✕</button>`:''}</div>`).join('') + (list.length?'':'<div class="faint" style="font-size:12.5px;grid-column:1/-1">영수증, 물건 사진 등을 붙여 둘 수 있어요. 끌어다 놓거나 복사해서 붙여넣어도 돼요.</div>');
     for(const x of list) imgGet(x.id).then(src=>{ const b=grid.querySelector(`[data-aview="${x.id}"]`); if(b) b.innerHTML= src? `<img src="${src}" alt="">` : '<span class="att-load">사진 없음</span>'; }); };
   grid.addEventListener('click',e=>{ const v=e.target.closest('[data-aview]'), d=e.target.closest('[data-adel]');
     if(d){ const id=d.dataset.adel; list=list.filter(x=>x.id!==id); if(added.has(id)){ added.delete(id); imgDel([id]); } else removed.add(id); draw(); return; }
     if(v) viewImg(v.dataset.aview); });
-  inp?.addEventListener('change',async()=>{ const fs=[...inp.files]; inp.value=''; if(!fs.length) return; let ok=0;
+  const upload=async fs=>{ fs=fs.filter(f=>!f.type || /^image\//.test(f.type)); if(!fs.length || !S.writable) return; let ok=0;
     for(const f of fs){ setStatus(`사진 올리는 중 ${ok+1}/${fs.length}`); try{ const r=await imgPut(f); added.add(r.id); list.push(r); ok++; draw(); }catch(e){ setStatus('사진을 올리지 못했어요',true); } }
-    if(ok) setStatus(`사진 ${ok}장 올림`); });
+    if(ok) setStatus(`사진 ${ok}장 올림`); };
+  inp?.addEventListener('change',()=>{ const fs=[...inp.files]; inp.value=''; upload(fs); });
+  /* 폴더에서 끌어다 놓기: 창 안 어디에 놓아도 사진 칸에 붙어요 */
+  const sec=grid.closest('.detail-sec'), box=s.closest('.peek')||s; let dz=0;
+  const hasFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  box.addEventListener('dragenter',e=>{ if(!hasFiles(e)) return; e.preventDefault(); dz++; sec.classList.add('drop-on'); });
+  box.addEventListener('dragover',e=>{ if(!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect='copy'; });
+  box.addEventListener('dragleave',e=>{ if(!hasFiles(e)) return; if(--dz<=0){ dz=0; sec.classList.remove('drop-on'); } });
+  box.addEventListener('drop',e=>{ if(!hasFiles(e)) return; e.preventDefault(); dz=0; sec.classList.remove('drop-on'); upload([...e.dataTransfer.files]); });
+  /* 복사한 사진 붙여넣기 (Ctrl+V): 글 칸에 붙여넣어도 사진은 사진 칸으로 */
+  box.addEventListener('paste',e=>{ const fs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file' && /^image\//.test(i.type)).map(i=>i.getAsFile()).filter(Boolean); if(!fs.length) return; e.preventDefault(); e.stopPropagation(); upload(fs); },true);
   draw();
   return { list:()=>list, cancel:()=>{ if(added.size) imgDel([...added]); added.clear(); }, commit:()=>{ const r=[...removed]; removed.clear(); added.clear(); setTimeout(()=>imgDel(r),0); } }; }
 const detailSec=(id,v,ph,html,title)=>`<div class="detail-sec"><div class="detail-h">📝 ${title||'자세한 내용'}</div>${memoArea(id,v,ph,html)}
