@@ -115,6 +115,16 @@
         async set(data){
           const { error } = await sb.from('docs').upsert({ user_id: user.id, path, data, updated_at: new Date().toISOString() });
           if(error){ const e = new Error(error.message); e.code = error.code||'error'; throw e; }
+        },
+        /* 사진처럼 따로 저장한 문서를 하나만 읽고 지울 때 */
+        async get(){
+          const { data, error } = await sb.from('docs').select('data').eq('path', path).maybeSingle();
+          if(error){ const e = new Error(error.message); e.code = error.code||'error'; throw e; }
+          return { exists: !!data, data: ()=> data ? data.data : null };
+        },
+        async delete(){
+          const { error } = await sb.from('docs').delete().eq('path', path);
+          if(error){ const e = new Error(error.message); e.code = error.code||'error'; throw e; }
         }
       })
     };
