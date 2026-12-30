@@ -171,15 +171,15 @@ button.n:hover{background:var(--hover);color:var(--text)}
 .plan-link{flex:0 0 auto;font-size:12.5px;color:var(--blue,#2383e2);text-decoration:none;padding:4px 6px;border-radius:4px;white-space:nowrap}.plan-link:hover{background:var(--hover);text-decoration:underline}
 .plan-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin:2px 0 4px 160px}.plan-links:empty{display:none}@media (max-width:700px){.plan-links{margin-left:110px}.plan-item{flex-wrap:wrap}.plan-main{flex:1 1 60%}}
 .done-link{border:0;cursor:pointer;font:inherit;font-size:12px}.done-link:hover{text-decoration:underline}
-.memo-area{border:0;background:var(--hover);border-radius:0 0 6px 6px;padding:8px 10px;font:inherit;line-height:1.55;color:var(--text);width:100%;min-height:72px;display:block;outline:none;overflow-wrap:anywhere;cursor:text}
-.memo-area:focus{box-shadow:inset 0 0 0 1px var(--blue,#2383e2)}
+.memo-area{border:0;background:none;border-radius:0;padding:8px 2px;font:inherit;line-height:1.55;color:var(--text);width:100%;min-height:72px;display:block;outline:none;overflow-wrap:anywhere;cursor:text}
+.memo-area:focus{box-shadow:none}
 .memo-area.empty:before{content:attr(data-ph);color:var(--text3);pointer-events:none}
 .memo-area h3{font-size:15px;font-weight:700;margin:6px 0 2px}.memo-area ul,.memo-area ol{margin:2px 0;padding-left:1.4em}.memo-area mark{background:#fff3a3;color:inherit;border-radius:2px;padding:0 1px}
 .memo-area a{color:var(--blue,#2383e2)}
 :root[data-theme="dark"] .memo-area mark{background:#5c4b00}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .memo-area mark{background:#5c4b00}}
-.memo-tools{display:flex;gap:2px;flex-wrap:wrap;background:var(--hover);border-radius:6px 6px 0 0;padding:4px;border-bottom:1px solid var(--line)}
+.memo-tools{display:flex;gap:2px;flex-wrap:wrap;background:none;padding:2px 0 4px;border-bottom:1px solid var(--line)}
 .memo-tools button{border:0;background:none;border-radius:4px;min-width:30px;height:28px;padding:0 6px;font-size:13px;color:var(--text2);cursor:pointer}
-.memo-tools button:hover{background:var(--bg);color:var(--text)}.memo-tools mark{background:#fff3a3;color:#333;padding:0 2px}
+.memo-tools button:hover{background:var(--hover);color:var(--text)}.memo-tools mark{background:#fff3a3;color:#333;padding:0 2px}
 @media (max-width:700px){.memo-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.memo-tools::-webkit-scrollbar{display:none}.memo-tools button{flex:0 0 auto;min-width:34px;height:32px}.memo-area{font-size:16px}}
 @media (hover:none){.memo-tools button:hover{background:none;color:var(--text2)}}
 .memo-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px}.memo-links:empty{display:none}
@@ -563,7 +563,7 @@ function routineDrafts(ym){
       // 카드대금 초안 = 결제달 바로 전 달에 그 카드로 쓴 금액 (이번 달 결제는 남은 결제 예정액, 다음 달 결제는 이번 달 지금까지 쓴 누적액)
       if(ym===cur){ const inf=cardInfo(tw); if(inf.due>0){ amt=-inf.due; cmemo=`${+addMonths(ym,-1).slice(5)}월 사용분 결제 예정액`; } else { const u=cardUse(tw,addMonths(ym,-1)); if(u>0) amt=-u; } }
       else { const src=addMonths(ym,-1)<=cur? addMonths(ym,-1) : cur; const u=cardUse(tw,src); if(u>0){ amt=-u; cmemo=`${+src.slice(5)}월 ${tw.name} 사용 누적${src===cur?' (지금까지 · 내역을 적을 때마다 바뀌어요)':''}${src!==addMonths(ym,-1)?' · 예상치':''}`; } } } }
-    out.push({draft:true,id:'d_'+r.id+'_'+ym,rid:r.id,rym:ym,name:r.name,date:`${ym}-${String(day).padStart(2,'0')}`,amt,cat:r.kind==='이체'?'':r.cat,wallet:r.wallet||'',to:r.to||'',kind:r.kind==='이체'?'이체':undefined,memo:r.memo||'',...(r.memoHtml?{memoHtml:r.memoHtml}:{}),vary:!!r.vary,hint:cmemo,...(r.cur&&+r.fx>0?{cur:r.cur,fx:r.fx}:{})});
+    out.push({draft:true,id:'d_'+r.id+'_'+ym,rid:r.id,rym:ym,name:r.name,date:`${ym}-${String(day).padStart(2,'0')}`,amt,cat:r.kind==='이체'?'':r.cat,wallet:r.wallet||'',to:r.to||'',kind:r.kind==='이체'?'이체':undefined,memo:r.memo||'',...(r.memoHtml?{memoHtml:r.memoHtml}:{}),...(r.imgs?.length?{imgs:[...r.imgs]}:{}),vary:!!r.vary,hint:cmemo,...(r.cur&&+r.fx>0?{cur:r.cur,fx:r.fx}:{})});
   }
   return out.sort((a,b)=>a.date.localeCompare(b.date));
 }
@@ -646,7 +646,7 @@ function shrinkImg(file,max=1600,q=.82){ return new Promise((res,rej)=>{ const u
     let out=c.toDataURL('image/jpeg',q); if(out.length>900000) out=c.toDataURL('image/jpeg',.6); res({data:out,w,h}); };
   im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('사진을 읽지 못했어요')); }; im.src=url; }); }
 async function imgPut(file){ const r=await shrinkImg(file); const id='i'+uid(); await S.db.doc('img/'+id).set({data:r.data,w:r.w,h:r.h,ts:Date.now()}); IMG_CACHE.set(id,Promise.resolve(r.data)); return {id,w:r.w,h:r.h}; }
-async function imgDel(ids){ for(const id of ids){ if(allTx().some(t=>(t.imgs||[]).some(x=>x.id===id))) continue; IMG_CACHE.delete(id); try{ await S.db.doc('img/'+id).delete?.(); }catch(_){} } }
+async function imgDel(ids){ for(const id of ids){ const used=o=>(o.imgs||[]).some(x=>x.id===id); if(allTx().some(used)||S.routines.some(used)||(S.plans||[]).some(used)) continue; IMG_CACHE.delete(id); try{ await S.db.doc('img/'+id).delete?.(); }catch(_){} } }
 function viewImg(id){ const ov=document.createElement('div'); ov.className='img-view'; ov.innerHTML='<div class="img-view-in"><img alt="첨부 사진"><div class="img-view-bar"><a class="btn" target="_blank" rel="noopener" download="사진.jpg">저장</a><button class="btn" type="button">닫기</button></div></div>';
   document.body.appendChild(ov); const done=()=>ov.remove(); ov.addEventListener('click',e=>{ if(e.target===ov||e.target.closest('button')) done(); });
   imgGet(id).then(src=>{ if(!src) return; ov.querySelector('img').src=src; ov.querySelector('a').href=src; }); }
@@ -662,6 +662,9 @@ function wireAtt(s,t){ const grid=s.querySelector('#attGrid'), inp=s.querySelect
     if(ok) setStatus(`사진 ${ok}장 올림`); });
   draw();
   return { list:()=>list, cancel:()=>{ if(added.size) imgDel([...added]); added.clear(); }, commit:()=>{ const r=[...removed]; removed.clear(); added.clear(); setTimeout(()=>imgDel(r),0); } }; }
+const detailSec=(id,v,ph,html,title)=>`<div class="detail-sec"><div class="detail-h">📝 ${title||'자세한 내용'}</div>${memoArea(id,v,ph,html)}
+  <div class="att-h"><span>📎 사진</span>${S.writable?'<label class="btn att-add">+ 사진 첨부<input type="file" id="f-att" accept="image/*" multiple hidden></label>':''}</div>
+  <div class="att-grid" id="attGrid"></div></div>`;
 const memo1=t=>String(t||'').split('\n').find(x=>x.trim())||'';
 const dLabel=dd=> dd===0?'오늘' : dd>0?`D-${dd}` : `${-dd}일 지남`;
 function planBlock(){ const ups=upcomingPlans(); if(!ups.length && !S.writable) return '';
@@ -676,15 +679,16 @@ function openPlan(id,date,presetDate){
    ${prop('◷',old&&p.repeat?'처음 날짜':'날짜','p-date',`<input id="p-date" type="date" value="${p.date}">`)}
    ${prop('↻','반복','p-rep',`<select id="p-rep">${[['','한 번만'],['year','매년'],['month','매달']].map(([v,l])=>`<option value="${v}" ${p.repeat===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    ${prop('🔔','미리 보기','p-lead',`<select id="p-lead">${[0,3,7,14,30,60].map(n=>`<option value="${n}" ${+(p.lead??14)===n?'selected':''}>${n?`${n}일 전부터 홈에 보이기`:'당일에만'}</option>`).join('')}</select>`)}
-   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><div>${memoArea('p-memo',p.memo,'참고할 내용 (할인율, 신청 방법 등)',p.memoHtml)}</div></div>
    ${occ?`<div class="note" style="margin-top:8px">${+occ.slice(0,4)}년 ${+occ.slice(5,7)}월 ${+occ.slice(8)}일 회차 · ${isDone?'<b>완료했어요</b>':'아직 안 했어요'}</div>`:''}
+   ${detailSec('p-memo',p.memo,'참고할 내용 (할인율, 신청 방법 등)',p.memoHtml,'세부 내용')}
    <div class="peek-actions">${old?'<button class="btn danger l" id="del">삭제</button>':''}${occ&&S.writable?`<button class="btn" id="p-done">${isDone?'완료 취소':'이번 회차 완료'}</button>`:''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${old?'저장':'만들기'}</button></div>`,
   s=>{ const q=x=>s.querySelector(x); q('#cancel').addEventListener('click',close);
-    confirmDelete(s,()=>{ S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().catch(()=>{}); });
+    const att=wireAtt(s,p); S.onSheetClose=att.cancel;
+    confirmDelete(s,()=>{ const gone=(old?.imgs||[]).map(x=>x.id); S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().then(()=>imgDel(gone)).catch(()=>{}); });
     q('#p-done')?.addEventListener('click',()=>{ close(); togglePlanDone(p.id,occ); });
     wireMemo(s,'p-memo');
     q('#ok').addEventListener('click',()=>{ const t=val(s,'p-title').trim(); if(!t) return q('#p-title').focus(); const d=val(s,'p-date'); if(!d) return q('#p-date').focus();
-      Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,''),memoHtml:s.querySelector('#p-memo').html});
+      Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,''),memoHtml:s.querySelector('#p-memo').html,imgs:att.list().length?att.list():undefined}); if(!p.imgs) delete p.imgs; S.onSheetClose=null; att.commit();
       const i=S.plans.findIndex(x=>x.id===p.id); if(i>=0) S.plans[i]=p; else S.plans.push(p);
       close(); render(); savePlans().catch(()=>{}); }); }); }
 const findDraft=key=>{ const [rid,ym]=key.split('|'); return routineDrafts(ym).find(d=>d.rid===rid); };
@@ -1061,13 +1065,13 @@ function openRoutine(id){
    <div id="r-rowCat">${prop('↗','카테고리','r-cat',`<select id="r-cat">${catOptions(r.cat)}</select>`)}</div>
    <div class="prop"><label for="r-wal"><span class="pi">↗</span><span id="r-walLabel">WALLET</span></label><select id="r-wal">${walOptions(r.wallet)}</select></div>
    <div id="r-rowTo">${prop('↗','받는 지갑','r-to',`<select id="r-to">${walOptions(r.to)}</select>`)}</div>
-   ${`<div class="prop" style="align-items:start"><label for="r-memo"><span class="pi">≡</span>메모</label><div>${memoArea('r-memo',r.memo,'초안에 같이 들어갈 메모',r.memoHtml)}</div></div>`}
    <div class="divider"></div>
    ${prop('◷','시작','r-start',`<input id="r-start" type="month" value="${r.start||cur}">`)}
    ${prop('◷','끝','r-end',`<input id="r-end" type="month" value="${r.end||''}" title="비워 두면 계속 반복">`)}
    <div class="note" style="margin-top:6px">끝을 비워 두면 계속 반복돼요. 해지했다면 <b>이번 달로 끝내기</b>를 누르세요. 이미 같은 이름으로 입력한 달에는 초안이 생기지 않아요.</div>
+   ${detailSec('r-memo',r.memo,'초안에 같이 들어갈 메모',r.memoHtml)}
    <div class="peek-actions">${id?'<button class="btn danger l" id="del">삭제</button><button class="btn" id="endNow">이번 달로 끝내기</button>':''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">저장</button></div>`,
-  s=>{ const q=x=>s.querySelector(x); wireMemo(s,'r-memo'); const sb=q('#r-sign');
+  s=>{ const q=x=>s.querySelector(x); wireMemo(s,'r-memo'); const att=wireAtt(s,r); S.onSheetClose=att.cancel; const sb=q('#r-sign');
     const apply=()=>{ const x=mode==='x'; s.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode))); q('#r-rowCat').hidden=x; q('#r-rowTo').hidden=!x; sb.hidden=x; q('#r-walLabel').textContent=x?'보내는 지갑':'WALLET'; };
     s.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode; apply();})); apply();
     sb.addEventListener('click',()=>{sign=-sign; sb.textContent=sign<0?'출':'입';});
@@ -1075,13 +1079,14 @@ function openRoutine(id){
     const getRFx=wireFx(s,'r');
     q('#r-amt').addEventListener('blur',e=>{const n=num(e.target.value); e.target.value=n?Math.abs(n).toLocaleString('ko-KR'):'';});
     q('#cancel').addEventListener('click',close);
-    confirmDelete(s,()=>{ S.routines=S.routines.filter(x=>x.id!==id); close(); render(); saveRoutines().catch(()=>{}); });
+    confirmDelete(s,()=>{ const gone=(S.routines.find(x=>x.id===id)?.imgs||[]).map(x=>x.id); S.routines=S.routines.filter(x=>x.id!==id); close(); render(); saveRoutines().then(()=>imgDel(gone)).catch(()=>{}); });
     const save=(extra)=>{ const nm=val(s,'r-name').trim(); if(!nm) return q('#r-name').focus();
       const amt=Math.abs(num(val(s,'r-amt')));
       if(mode==='x' && (!val(s,'r-to') || val(s,'r-to')===val(s,'r-wal'))){ q('#r-to').focus(); q('#r-to').style.outline='2px solid var(--red-t)'; return; }
-      Object.assign(r,{name:nm,kind:mode==='x'?'이체':'일반',amt:mode==='x'?-amt:sign*amt,cat:mode==='x'?'':val(s,'r-cat'),wallet:val(s,'r-wal'),to:mode==='x'?val(s,'r-to'):'',day:+val(s,'r-day'),biz:val(s,'r-biz')||'',freq:val(s,'r-freq')||'',month:val(s,'r-freq')==='year'?+val(s,'r-month'):null,vary:q('#r-vary').checked,grp:val(s,'r-grp')||'',memo:val(s,'r-memo').trim(),memoHtml:s.querySelector('#r-memo').html,start:val(s,'r-start')||cur,end:val(s,'r-end')||''},extra||{});
+      Object.assign(r,{name:nm,kind:mode==='x'?'이체':'일반',amt:mode==='x'?-amt:sign*amt,cat:mode==='x'?'':val(s,'r-cat'),wallet:val(s,'r-wal'),to:mode==='x'?val(s,'r-to'):'',day:+val(s,'r-day'),biz:val(s,'r-biz')||'',freq:val(s,'r-freq')||'',month:val(s,'r-freq')==='year'?+val(s,'r-month'):null,vary:q('#r-vary').checked,grp:val(s,'r-grp')||'',memo:val(s,'r-memo').trim(),memoHtml:s.querySelector('#r-memo').html,imgs:att.list().length?att.list():undefined,start:val(s,'r-start')||cur,end:val(s,'r-end')||''},extra||{});
       { const fx=getRFx(); if(fx&&fx.fx>0&&mode!=='x'){ r.cur=fx.cur; r.fx=fx.fx; } else { delete r.cur; delete r.fx; } }
       const i=S.routines.findIndex(x=>x.id===r.id); if(i>=0) S.routines[i]=r; else S.routines=[...S.routines,r];
+      if(!r.imgs) delete r.imgs; S.onSheetClose=null; att.commit();
       close(); render(); saveRoutines().catch(()=>{}); };
     q('#ok').addEventListener('click',()=>save());
     const en=q('#endNow'); if(en) en.addEventListener('click',()=>save({end:cur}));
@@ -1296,7 +1301,7 @@ $('#main').addEventListener('contextmenu',e=>{
       {date:true,label:pre+'다른 날짜로 이동',value:first,run:v=>shiftTx(ids,dayDiff(first,v),false)},
       '-',
       {label:S.sel.has(id)?'선택에서 빼기':'선택에 추가',hint:'Ctrl+클릭',run:()=>{ S.sel.has(id)?S.sel.delete(id):S.sel.add(id); S.sel=new Set(S.sel); render(); }},
-      ...(!multi&&!isX(hit.t)?[rtOf?{label:`루틴 열기 (매달 ${rtOf.day}일)`,run:()=>openRoutine(rtOf.id)}:{label:'루틴으로 등록',hint:`매달 ${+hit.t.date.slice(8)}일`,run:()=>{ const t=hit.t; const r={id:'r'+uid(),name:t.name,kind:isX(t)?'이체':'일반',amt:t.amt,cat:t.cat||'',wallet:t.wallet||'',to:t.to||'',day:+t.date.slice(8),start:ymOf(t.date),end:'',vary:false,memo:t.memo||'',...(t.memoHtml?{memoHtml:t.memoHtml}:{}),skips:[]}; S.routines=[...S.routines,r]; const k=hit.k; S.months[k]=S.months[k].map(x=>x.id===t.id?{...x,rid:r.id,rym:ymOf(t.date)}:x); render(); setStatus('루틴으로 등록함'); saveRoutines().catch(()=>{}); saveMonth(k).catch(()=>{}); }}]:[]),
+      ...(!multi&&!isX(hit.t)?[rtOf?{label:`루틴 열기 (매달 ${rtOf.day}일)`,run:()=>openRoutine(rtOf.id)}:{label:'루틴으로 등록',hint:`매달 ${+hit.t.date.slice(8)}일`,run:()=>{ const t=hit.t; const r={id:'r'+uid(),name:t.name,kind:isX(t)?'이체':'일반',amt:t.amt,cat:t.cat||'',wallet:t.wallet||'',to:t.to||'',day:+t.date.slice(8),start:ymOf(t.date),end:'',vary:false,memo:t.memo||'',...(t.memoHtml?{memoHtml:t.memoHtml}:{}),...(t.imgs?.length?{imgs:[...t.imgs]}:{}),skips:[]}; S.routines=[...S.routines,r]; const k=hit.k; S.months[k]=S.months[k].map(x=>x.id===t.id?{...x,rid:r.id,rym:ymOf(t.date)}:x); render(); setStatus('루틴으로 등록함'); saveRoutines().catch(()=>{}); saveMonth(k).catch(()=>{}); }}]:[]),
       '-',
       {label:pre+'삭제',danger:true,confirm:'한 번 더 누르면 삭제돼요',run:()=>delTx(ids)}];
     ctxMenu(X,Y,items); return; }
@@ -1579,9 +1584,7 @@ function openTx(id,presetDate,draft,tpl){
       return rt? prop('↻','루틴','goRt',`<button type="button" class="btn" id="goRt" style="justify-self:start">↻ 매달 ${rt.day}일 루틴에 등록돼 있어요 · 루틴 열기</button>`)
                : prop('↻','루틴','f-rep',`<label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px"><input type="checkbox" id="f-rep" style="width:16px;height:16px">루틴으로 등록 (매달 ${+t.date.slice(8)}일에 초안 만들기)</label>`); })()}
     ${prop('↗','귀속월','f-bm',`<input id="f-bm" type="month" value="${t.bm||''}" title="다른 달 합계에 넣을 때만">`)}
-    <div class="detail-sec"><div class="detail-h">📝 자세한 내용</div>${memoArea('f-memo',t.memo,'자세한 내용 (어디서, 왜, 나중에 볼 것 등)',t.memoHtml)}
-      <div class="att-h"><span>📎 사진</span>${S.writable?'<label class="btn att-add">+ 사진 첨부<input type="file" id="f-att" accept="image/*" multiple hidden></label>':''}</div>
-      <div class="att-grid" id="attGrid"></div></div>
+    ${detailSec('f-memo',t.memo,'자세한 내용 (어디서, 왜, 나중에 볼 것 등)',t.memoHtml)}
     <div class="peek-actions">${draft?'<button class="btn l" id="skip">이번 달은 건너뛰기</button><button class="btn" id="editRt">루틴 수정</button>':''}${hit?'<button class="btn danger l" id="del">삭제</button>':''}${siblings.length>1?`<button class="btn danger" id="delAll">할부 ${siblings.length}회차 모두 삭제</button>`:''}${hit?'<button class="btn" id="dupTx" title="이 내역을 복사해서 새로 만들어요 (날짜는 오늘)">⧉ 복사</button>':''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${draft?'입력 완료':isNew?'만들기':'저장'}</button></div>`,
   s=>{
     const q=x=>s.querySelector(x); wireMemo(s,'f-memo'); const att=wireAtt(s,t); S.onSheetClose=att.cancel;
