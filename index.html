@@ -171,6 +171,8 @@ button.n:hover{background:var(--hover);color:var(--text)}
 .plan-link{flex:0 0 auto;font-size:12.5px;color:var(--blue,#2383e2);text-decoration:none;padding:4px 6px;border-radius:4px;white-space:nowrap}.plan-link:hover{background:var(--hover);text-decoration:underline}
 .plan-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin:2px 0 4px 160px}.plan-links:empty{display:none}@media (max-width:700px){.plan-links{margin-left:110px}.plan-item{flex-wrap:wrap}.plan-main{flex:1 1 60%}}
 .done-link{border:0;cursor:pointer;font:inherit;font-size:12px}.done-link:hover{text-decoration:underline}
+.memo-area{border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;line-height:1.5;color:var(--text);width:100%;resize:none;overflow:hidden;min-height:56px;display:block}
+.memo-links{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px}.memo-links:empty{display:none}
 .plan-ok{flex:0 0 auto;font-size:12.5px;padding:4px 10px}
 .chip.draft{opacity:.5;background:transparent;box-shadow:inset 0 0 0 1px var(--line2);border:1px dashed var(--line2)}
 .chip.draft:hover{opacity:.85}
@@ -569,6 +571,12 @@ const memoLinks=t=>[...new Set((String(t||'').match(URL_RE)||[]).map(u=>u.replac
 const linkHref=u=>/^https?:\/\//i.test(u)? u : 'https://'+u;
 const linkTxt=u=>u.replace(/^https?:\/\//i,'').replace(/^www\./i,'').replace(/\/$/,'');
 const linkA=u=>`<a class="plan-link" href="${esc(linkHref(u))}" target="_blank" rel="noopener">🔗 ${esc(linkTxt(u).length>28?linkTxt(u).slice(0,27)+'…':linkTxt(u))}</a>`;
+/* 여러 줄 메모 칸: 내용만큼 자동으로 늘어나고, 적힌 주소는 아래에 링크로 */
+const memoArea=(id,v,ph)=>`<textarea id="${id}" class="memo-area" rows="2" placeholder="${ph||'비어 있음'}">${esc(v||'')}</textarea><div id="${id}-links" class="memo-links">${memoLinks(v).map(linkA).join('')}</div>`;
+function wireMemo(s,id){ const m=s.querySelector('#'+id), L=s.querySelector('#'+id+'-links'); if(!m) return;
+  const fit=()=>{ m.style.height='auto'; m.style.height=(m.scrollHeight+2)+'px'; };
+  m.addEventListener('input',()=>{ fit(); if(L) L.innerHTML=memoLinks(m.value).map(linkA).join(''); }); fit(); requestAnimationFrame(fit); }
+const memo1=t=>String(t||'').split('\n').find(x=>x.trim())||'';
 const dLabel=dd=> dd===0?'오늘' : dd>0?`D-${dd}` : `${-dd}일 지남`;
 function planBlock(){ const ups=upcomingPlans(); if(!ups.length && !S.writable) return '';
   const row=o=>`<div class="plan-item ${o.dd<0?'late':''}"><button class="plan-main" data-plan="${o.p.id}|${o.date}"><span class="plan-d num">${dLabel(o.dd)}</span><b>${esc(o.p.title)}</b><span class="faint num">${+o.date.slice(5,7)}/${+o.date.slice(8)}</span>${o.p.memo?`<span class="faint plan-memo">${esc(o.p.memo.split('\n')[0])}</span>`:''}</button>${memoLinks(o.p.memo).slice(0,3).map(linkA).join('')}${S.writable?`<button class="btn plan-ok" data-plandone="${o.p.id}|${o.date}">완료</button>`:''}</div>`;
@@ -582,15 +590,13 @@ function openPlan(id,date,presetDate){
    ${prop('◷',old&&p.repeat?'처음 날짜':'날짜','p-date',`<input id="p-date" type="date" value="${p.date}">`)}
    ${prop('↻','반복','p-rep',`<select id="p-rep">${[['','한 번만'],['year','매년'],['month','매달']].map(([v,l])=>`<option value="${v}" ${p.repeat===v?'selected':''}>${l}</option>`).join('')}</select>`)}
    ${prop('🔔','미리 보기','p-lead',`<select id="p-lead">${[0,3,7,14,30,60].map(n=>`<option value="${n}" ${+(p.lead??14)===n?'selected':''}>${n?`${n}일 전부터 홈에 보이기`:'당일에만'}</option>`).join('')}</select>`)}
-   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><textarea id="p-memo" rows="3" placeholder="참고할 내용 (할인율, 신청 방법 등)" style="border:0;background:var(--hover);border-radius:6px;padding:8px;font:inherit;color:var(--text);width:100%;resize:none;overflow:hidden;min-height:72px">${esc(p.memo||'')}</textarea></div>
-   <div id="p-links" class="plan-links">${memoLinks(p.memo).map(linkA).join('')}</div>
+   <div class="prop" style="align-items:start"><label for="p-memo"><span class="pi">≡</span>세부 내용</label><div>${memoArea('p-memo',p.memo,'참고할 내용 (할인율, 신청 방법 등)')}</div></div>
    ${occ?`<div class="note" style="margin-top:8px">${+occ.slice(0,4)}년 ${+occ.slice(5,7)}월 ${+occ.slice(8)}일 회차 · ${isDone?'<b>완료했어요</b>':'아직 안 했어요'}</div>`:''}
    <div class="peek-actions">${old?'<button class="btn danger l" id="del">삭제</button>':''}${occ&&S.writable?`<button class="btn" id="p-done">${isDone?'완료 취소':'이번 회차 완료'}</button>`:''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${old?'저장':'만들기'}</button></div>`,
   s=>{ const q=x=>s.querySelector(x); q('#cancel').addEventListener('click',close);
     confirmDelete(s,()=>{ S.plans=S.plans.filter(x=>x.id!==p.id); close(); render(); savePlans().catch(()=>{}); });
     q('#p-done')?.addEventListener('click',()=>{ close(); togglePlanDone(p.id,occ); });
-    const fit=()=>{ const m=q('#p-memo'); m.style.height='auto'; m.style.height=(m.scrollHeight+2)+'px'; };
-    q('#p-memo').addEventListener('input',()=>{ fit(); q('#p-links').innerHTML=memoLinks(val(s,'p-memo')).map(linkA).join(''); }); fit(); requestAnimationFrame(fit);
+    wireMemo(s,'p-memo');
     q('#ok').addEventListener('click',()=>{ const t=val(s,'p-title').trim(); if(!t) return q('#p-title').focus(); const d=val(s,'p-date'); if(!d) return q('#p-date').focus();
       Object.assign(p,{title:t,date:d,repeat:val(s,'p-rep'),lead:+val(s,'p-lead'),memo:val(s,'p-memo').replace(/\s+$/,'')});
       const i=S.plans.findIndex(x=>x.id===p.id); if(i>=0) S.plans[i]=p; else S.plans.push(p);
@@ -895,7 +901,7 @@ function txRow(x,fp,live){
   const cls=ty==='수입'?'c-inc':ty==='저축'?'c-save':'';
   const inst=x.pay? installment(x.pay,x.months,x.free):null;
   const vd=live && acct(x)===S.ym ? mealVerdict(x,fp):null;
-  const memo=[inst?`할부 ${x.months}개월${x.free?' 무이자':''} · 월 ${won(inst.monthly)} · 이자 ${won(inst.interest)}`:'', x.memo||''].filter(Boolean).join(' · ');
+  const memo=[inst?`할부 ${x.months}개월${x.free?' 무이자':''} · 월 ${won(inst.monthly)} · 이자 ${won(inst.interest)}`:'', memo1(x.memo)].filter(Boolean).join(' · ');
   return `<button class="lrow ${S.sel.has(x.id)?'sel':''}" data-tx="${x.id}">
     <span class="nm">${docIc}<span style="overflow:hidden;text-overflow:ellipsis">${esc(x.name)}</span>${x.cur&&x.fx?`<span class="badge" title="외화 결제">${fmtFx(x.cur,x.fx)}</span>`:''}${!isX(x)&&isGroupW(x.wallet)?'<span class="badge" title="모임통장 내역 · 내 수입·지출 합계에서 빠져요">모임통장</span>':''}${x.bm?`<span class="badge">${+x.bm.slice(5)}월 귀속</span>`:''}</span>
     <span class="am num ${cls}">${txAmt(x)}</span>
@@ -969,13 +975,13 @@ function openRoutine(id){
    <div id="r-rowCat">${prop('↗','카테고리','r-cat',`<select id="r-cat">${catOptions(r.cat)}</select>`)}</div>
    <div class="prop"><label for="r-wal"><span class="pi">↗</span><span id="r-walLabel">WALLET</span></label><select id="r-wal">${walOptions(r.wallet)}</select></div>
    <div id="r-rowTo">${prop('↗','받는 지갑','r-to',`<select id="r-to">${walOptions(r.to)}</select>`)}</div>
-   ${prop('≡','메모','r-memo',`<input id="r-memo" value="${esc(r.memo||'')}" placeholder="비어 있음">`)}
+   ${`<div class="prop" style="align-items:start"><label for="r-memo"><span class="pi">≡</span>메모</label><div>${memoArea('r-memo',r.memo,'초안에 같이 들어갈 메모')}</div></div>`}
    <div class="divider"></div>
    ${prop('◷','시작','r-start',`<input id="r-start" type="month" value="${r.start||cur}">`)}
    ${prop('◷','끝','r-end',`<input id="r-end" type="month" value="${r.end||''}" title="비워 두면 계속 반복">`)}
    <div class="note" style="margin-top:6px">끝을 비워 두면 계속 반복돼요. 해지했다면 <b>이번 달로 끝내기</b>를 누르세요. 이미 같은 이름으로 입력한 달에는 초안이 생기지 않아요.</div>
    <div class="peek-actions">${id?'<button class="btn danger l" id="del">삭제</button><button class="btn" id="endNow">이번 달로 끝내기</button>':''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">저장</button></div>`,
-  s=>{ const q=x=>s.querySelector(x); const sb=q('#r-sign');
+  s=>{ const q=x=>s.querySelector(x); wireMemo(s,'r-memo'); const sb=q('#r-sign');
     const apply=()=>{ const x=mode==='x'; s.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode))); q('#r-rowCat').hidden=x; q('#r-rowTo').hidden=!x; sb.hidden=x; q('#r-walLabel').textContent=x?'보내는 지갑':'WALLET'; };
     s.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.mode; apply();})); apply();
     sb.addEventListener('click',()=>{sign=-sign; sb.textContent=sign<0?'출':'입';});
@@ -1280,7 +1286,7 @@ function openCatTx(cid,range='all'){
   sheet(`<div class="peek-title" style="display:flex;align-items:center;gap:8px">${catTag(c)}</div>
     <div class="seg ctl-seg" role="group" aria-label="기간" style="margin:2px 0 8px">${[['month',ymLabel(S.ym)],['year','최근 1년'],['all','전체']].map(([k,l])=>`<button data-ctl-range="${k}" aria-pressed="${range===k}">${l}</button>`).join('')}</div>
     <div class="ctl-sum"><span><b>${list.length.toLocaleString()}</b>건</span><span>합계 <b class="num">${won(tot)}</b></span></div>
-    <div class="ctl">${shown.map(t=>`<div class="ctl-row"><button class="ctl-main" data-ctl-open="${t.id}"><span class="ctl-d num">${t.date.slice(2).replace(/-/g,'.')}</span><span class="ctl-n">${esc(t.name)}${t.memo?`<span class="ctl-m">${esc(t.memo)}</span>`:''}</span><span class="ctl-a num">${txAmt(t)}</span></button>${S.writable?`<button class="ctl-copy" data-ctl-copy="${t.id}" title="오늘 날짜로 복사해서 새로 쓰기">⧉ 오늘로</button>`:''}</div>`).join('')||'<div class="muted" style="padding:14px 4px">이 기간에는 내역이 없어요.</div>'}</div>
+    <div class="ctl">${shown.map(t=>`<div class="ctl-row"><button class="ctl-main" data-ctl-open="${t.id}"><span class="ctl-d num">${t.date.slice(2).replace(/-/g,'.')}</span><span class="ctl-n">${esc(t.name)}${t.memo?`<span class="ctl-m">${esc(memo1(t.memo))}</span>`:''}</span><span class="ctl-a num">${txAmt(t)}</span></button>${S.writable?`<button class="ctl-copy" data-ctl-copy="${t.id}" title="오늘 날짜로 복사해서 새로 쓰기">⧉ 오늘로</button>`:''}</div>`).join('')||'<div class="muted" style="padding:14px 4px">이 기간에는 내역이 없어요.</div>'}</div>
     ${list.length>shown.length?`<div class="faint" style="font-size:12.5px;padding:8px 4px">최근 ${shown.length}건만 보여요</div>`:''}
     <div class="peek-actions"><button class="btn l" id="ctlList">내역 탭에서 보기</button><button class="btn" id="ctlEdit">카테고리 설정</button></div>`,
   s=>{ s.addEventListener('click',e=>{ const o=e.target.closest('[data-ctl-open]'), cp=e.target.closest('[data-ctl-copy]'), rg=e.target.closest('[data-ctl-range]');
@@ -1471,7 +1477,7 @@ function openTx(id,presetDate,draft,tpl){
     <div id="rowTo">${prop('↗','받는 지갑','f-to',`<div style="display:flex;gap:6px;align-items:center"><select id="f-to" style="flex:1">${walOptions(t.to)}</select><button type="button" class="btn" id="f-full" hidden style="white-space:nowrap"></button></div>`)}</div>
     <div id="rowPts">${prop('🪙','M포인트 사용','f-pts',`<div style="display:flex;align-items:center;gap:8px"><input id="f-pts" class="num" inputmode="numeric" value="${t.pts?t.pts.toLocaleString('ko-KR'):''}" placeholder="0 P" style="max-width:140px"><span class="muted" id="ptsCalc" style="font-size:12.5px"></span></div>`)}</div>
     <div id="rowRec" hidden><label class="muted" style="display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:6px 4px"><input type="checkbox" id="f-rec" checked style="width:16px;height:16px;margin-top:2px"><span id="recText"></span></label></div>
-    ${prop('≡','메모','f-memo',`<input id="f-memo" value="${esc(t.memo||'')}" placeholder="비어 있음">`)}
+    ${`<div class="prop" style="align-items:start"><label for="f-memo"><span class="pi">≡</span>메모</label><div>${memoArea('f-memo',t.memo,'자세한 내용 (어디서, 왜, 나중에 볼 것 등)')}</div></div>`}
     <div id="instWrap">
     <div class="divider"></div>
     ${partOf? `<div class="note">💳 ${m?`${m[2]}개월 할부의 ${m[1]}회차예요.`:'할부로 나뉜 내역이에요.'}${t.pay?` 총 결제액 ${won(t.pay)}원${t.free?' · 무이자':''}${(()=>{const r=installment(t.pay,t.months,t.free); return r?` · 총 이자 ${won(r.interest)}원`:''})()}.`:''} 여기서 고치면 이 회차만 바뀌어요.</div>`
@@ -1489,7 +1495,7 @@ function openTx(id,presetDate,draft,tpl){
     ${prop('↗','귀속월','f-bm',`<input id="f-bm" type="month" value="${t.bm||''}" title="다른 달 합계에 넣을 때만">`)}
     <div class="peek-actions">${draft?'<button class="btn l" id="skip">이번 달은 건너뛰기</button><button class="btn" id="editRt">루틴 수정</button>':''}${hit?'<button class="btn danger l" id="del">삭제</button>':''}${siblings.length>1?`<button class="btn danger" id="delAll">할부 ${siblings.length}회차 모두 삭제</button>`:''}${hit?'<button class="btn" id="dupTx" title="이 내역을 복사해서 새로 만들어요 (날짜는 오늘)">⧉ 복사</button>':''}<button class="btn" id="cancel">취소</button><button class="btn pri" id="ok">${draft?'입력 완료':isNew?'만들기':'저장'}</button></div>`,
   s=>{
-    const q=x=>s.querySelector(x);
+    const q=x=>s.querySelector(x); wireMemo(s,'f-memo');
     const signBtn=q('#f-sign');
     const applyMode=()=>{ const x=mode==='x';
       s.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
